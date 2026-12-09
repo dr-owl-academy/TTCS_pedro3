@@ -69,7 +69,7 @@ public class Constants {
 
         // Keep these two settings after pasting the AutoTune results.
         c.parametricTConstraint.set(0.01);  // End threshold at t = 0.99
-        c.timeoutConstraint.set(1.0);       // Milliseconds after reaching the threshold
+        c.timeoutConstraint.set(1000.0);       // Milliseconds after reaching the threshold
     });
 
     public static Follower createFollower(HardwareMap hardwareMap) {
