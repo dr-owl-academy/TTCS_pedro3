@@ -45,29 +45,32 @@ public class Constants {
     });
 
     public static final ForesightConfig foresightConfig = new ForesightConfig(c -> {
-        // START OF TUNING BLOCK. Replace this block with your AutoTune results.
-        // Prior robot measurements, in inches/sec and inches/sec squared.
-        c.maxAchievableForwardVelocity.set(59.48893677718996);
-        c.maxAchievableStrafeVelocity.set(48.325689360851385);
-        c.naturalForwardDeceleration.set(42.958879733971486);
-        c.naturalStrafeDeceleration.set(54.46770421754026);
+        // Foresight AutoTune results for the Traffic Cones drivetrain.
+        Controller primaryTranslationalForward = Controller.proportional(0.26268877109902145);
+        Controller secondaryTranslationalForward = Controller.proportional(0.09705648174785071);
+        Controller primaryTranslationalLateral = Controller.proportional(0.3977031268398548);
+        Controller secondaryTranslationalLateral = Controller.proportional(0.14694067854406018);
 
-        // Temporary controller and braking values from the Pedro 3 example.
-        // Run Foresight AutoTune on the assembled 12.85 kg robot before using auto.
-        c.forwardTranslational.set(Controller.piecewise(Controller.proportional(0.1))
-                .put(2.5, Controller.proportional(0.3)));
-        c.strafeTranslational.set(Controller.piecewise(Controller.proportional(0.1))
-                .put(2.5, Controller.proportional(0.3)));
-        c.headingFeedback.set(Controller.proportional(5.25872));
-        c.coast.set(Controller.proportionalFeedforward(0.0109784));
-        c.brake.set(Controller.proportionalFeedforward(0.0087316));
+        c.forwardTranslational.set(Controller.piecewise(secondaryTranslationalForward)
+                .put(2.5, primaryTranslationalForward));
+        c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral)
+                .put(2.5, primaryTranslationalLateral));
 
-        c.headingBrakeCoefficients.set(Vector2D.cartesian(0.0564214, 0.00638295));
-        c.linearBrakeCoefficients.set(Matrix.diag(0.106059, 0.0871915));
-        c.quadraticBrakeCoefficients.set(Matrix.diag(0.00146640, 0.00138371));
-        // END OF TUNING BLOCK.
+        c.coast.set(Controller.proportionalFeedforward(0.018556811375448776));
+        c.brake.set(Controller.proportionalFeedforward(0.015773289669131458));
 
-        // Keep these two settings after pasting the AutoTune results.
+        c.headingFeedback.set(Controller.proportional(2.1808527167908003));
+        c.headingBrakeCoefficients.set(Vector2D.cartesian(0.04753773255534724, 0.006673094075141026));
+
+        c.linearBrakeCoefficients.set(Matrix.diag(0.07759581134237532, 0.07010881513196135));
+        c.quadraticBrakeCoefficients.set(Matrix.diag(0.0015218196468862843, 0.0014121872883393323));
+
+        c.maxAchievableForwardVelocity.set(55.58301323004457);
+        c.maxAchievableStrafeVelocity.set(45.010736749634354);
+        c.naturalForwardDeceleration.set(40.18809962374617);
+        c.naturalStrafeDeceleration.set(64.11731671710456);
+
+        // Path-end settings from the existing robot configuration.
         c.parametricTConstraint.set(0.01);  // End threshold at t = 0.99
         c.timeoutConstraint.set(1.0);       // Milliseconds after reaching the threshold
     });
