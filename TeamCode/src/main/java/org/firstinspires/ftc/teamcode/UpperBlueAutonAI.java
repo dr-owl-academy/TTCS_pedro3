@@ -15,7 +15,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.util.List;
 
-@Autonomous(name = "DanielSimpleAuton1 (Pedro 3)")
+@Autonomous(name = "DanielSimpleAuton1 (Pedro 3)") //for pedro 3
 public class UpperBlueAutonAI extends OpMode {
 
     private enum AutoState {

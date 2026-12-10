@@ -10,7 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "upper blue side auton (Pedro 3)")
+@Autonomous(name = "upper blue side auton (Pedro 3)") //for pedro 3
 public class UpperBlueAutonHard extends OpMode {
 
     private enum AutoState {
