@@ -23,18 +23,18 @@ public class TrafficConesFlowerAuton extends OpMode {
     private static final double INTAKE_POWER = 0.6;
     private static final long INTAKE_DURATION_MS = 5000;
 
-    // Timing between steps
+    // Timing
     private static final long STEP_WAIT_MS = 500;
 
-    // Original flower positions
+    // Original INIT positions
     private static final double LEFT_INITIAL = 0.0017;
     private static final double RIGHT_INITIAL = 1.0;
 
-    // Original down position
+    // Down positions
     private static final double LEFT_DOWN = 0.6017;
     private static final double RIGHT_DOWN = 0.4;
 
-    // New partial position
+    // Partial positions
     private static final double LEFT_PARTIAL = 0.5511;
     private static final double RIGHT_PARTIAL = 0.45;
 
@@ -46,7 +46,6 @@ public class TrafficConesFlowerAuton extends OpMode {
     private enum State {
         WAIT_BEFORE_FORWARD,
         DRIVE_FORWARD,
-        WAIT_BEFORE_PARTIAL,
         WAIT_BEFORE_INTAKE,
         INTAKE,
         WAIT_BEFORE_BACKWARD,
@@ -73,29 +72,39 @@ public class TrafficConesFlowerAuton extends OpMode {
 
         intake = hardwareMap.get(DcMotor.class, "intake");
         intake.setDirection(DcMotorSimple.Direction.FORWARD);
-        intake.setPower(0);
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        // Original starting flower position
-        leftFlower.setPosition(LEFT_INITIAL);
-        rightFlower.setPosition(RIGHT_INITIAL);
+        // Intake MUST start OFF
+        intake.setPower(0);
+
+        // Original flower positions during INIT
+        setFlowersOriginal();
 
         telemetry.addLine("Traffic Cones Flower Auton");
-        telemetry.addLine("Start pose: (9, 9, 90 degrees)");
+        telemetry.addLine("Ready - Intake OFF");
         telemetry.update();
     }
 
     @Override
     public void start() {
-        // Move flowers to original down position immediately
+        // Safety: intake OFF
+        intake.setPower(0);
+
+        // Move flowers down
         setFlowersDown();
 
-        // Wait before driving forward
         enterState(State.WAIT_BEFORE_FORWARD);
     }
 
     @Override
     public void loop() {
+
+        // SAFETY CHECK:
+        // Intake is OFF during every state except INTAKE.
+        if (state != State.INTAKE) {
+            intake.setPower(0);
+        }
+
         switch (state) {
 
             case WAIT_BEFORE_FORWARD:
@@ -107,16 +116,13 @@ public class TrafficConesFlowerAuton extends OpMode {
             case DRIVE_FORWARD:
                 if (driveFinished()) {
                     follower.manual(0, 0, 0);
-                    enterState(State.WAIT_BEFORE_PARTIAL);
+
+                    // Move flowers to partial position
+                    setFlowersPartial();
+
+                    enterState(State.WAIT_BEFORE_INTAKE);
                 } else {
                     drive();
-                }
-                break;
-
-            case WAIT_BEFORE_PARTIAL:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    setFlowersPartial();
-                    enterState(State.WAIT_BEFORE_INTAKE);
                 }
                 break;
 
@@ -129,7 +135,12 @@ public class TrafficConesFlowerAuton extends OpMode {
 
             case INTAKE:
                 if (waitFinished(INTAKE_DURATION_MS)) {
+                    // Turn intake OFF immediately
                     intake.setPower(0);
+
+                    // Return flowers to original INIT positions
+                    setFlowersOriginal();
+
                     enterState(State.WAIT_BEFORE_BACKWARD);
                 }
                 break;
@@ -143,6 +154,7 @@ public class TrafficConesFlowerAuton extends OpMode {
             case DRIVE_BACKWARD:
                 if (driveFinished()) {
                     follower.manual(0, 0, 0);
+                    intake.setPower(0);
                     enterState(State.FINISHED);
                 } else {
                     drive();
@@ -158,14 +170,20 @@ public class TrafficConesFlowerAuton extends OpMode {
         follower.update();
 
         telemetry.addData("State", state);
+        telemetry.addData("Intake Power", "%.2f", intake.getPower());
+        telemetry.addData("Left Flower", "%.4f", leftFlower.getPosition());
+        telemetry.addData("Right Flower", "%.4f", rightFlower.getPosition());
         telemetry.addData("X", "%.2f", follower.pose().x());
         telemetry.addData("Y", "%.2f", follower.pose().y());
         telemetry.addData("Heading", "%.1f",
                 Math.toDegrees(follower.pose().heading()));
-        telemetry.addData("Intake Power", "%.2f", intake.getPower());
-        telemetry.addData("Left Flower", "%.4f", leftFlower.getPosition());
-        telemetry.addData("Right Flower", "%.4f", rightFlower.getPosition());
+
         telemetry.update();
+    }
+
+    private void setFlowersOriginal() {
+        leftFlower.setPosition(LEFT_INITIAL);
+        rightFlower.setPosition(RIGHT_INITIAL);
     }
 
     private void setFlowersDown() {
@@ -219,6 +237,8 @@ public class TrafficConesFlowerAuton extends OpMode {
     public void stop() {
         follower.stop();
         follower.update();
+
+        // Always stop intake when OpMode ends
         intake.setPower(0);
     }
 }
