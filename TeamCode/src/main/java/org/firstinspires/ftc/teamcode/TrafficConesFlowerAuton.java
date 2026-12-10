@@ -10,33 +10,34 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
-//
+
 @Autonomous(name = "Traffic Cones Flower Auton", group = "Traffic Cones")
 public class TrafficConesFlowerAuton extends OpMode {
 
-    // Drive settings
+    // Adjustable drive values
     private static final double FORWARD_DISTANCE = 6.0;
     private static final double BACKWARD_DISTANCE = 1.0;
     private static final double DRIVE_POWER = 0.5;
 
-    // Intake settings
-    private static final double INTAKE_POWER = 0.6;
-    private static final long INTAKE_DURATION_MS = 5000;
+    private static final double INTAKE_POWER = 0.45;
+    private static final long INTAKE_DURATION_MS = 3000;
 
-    // Timing
+    // Timing between steps
     private static final long STEP_WAIT_MS = 500;
 
-    // Original INIT positions
+    // Flower positions
     private static final double LEFT_INITIAL = 0.0017;
     private static final double RIGHT_INITIAL = 1.0;
 
-    // Down positions
     private static final double LEFT_DOWN = 0.6017;
     private static final double RIGHT_DOWN = 0.4;
 
-    // Partial positions
-    private static final double LEFT_PARTIAL = 0.5511;
-    private static final double RIGHT_PARTIAL = 0.45;
+    private static final double LEFT_JIGGLE = 0.5811;
+    private static final double RIGHT_JIGGLE = 0.42;
+
+    // Position to return to after a jiggle
+    private static final double LEFT_RETURN = 0.6017;
+    private static final double RIGHT_RETURN = 0.42;
 
     private Follower follower;
     private Servo leftFlower;
@@ -44,12 +45,26 @@ public class TrafficConesFlowerAuton extends OpMode {
     private DcMotor intake;
 
     private enum State {
-        WAIT_BEFORE_FORWARD,
-        DRIVE_FORWARD,
-        WAIT_BEFORE_INTAKE,
-        INTAKE,
-        WAIT_BEFORE_BACKWARD,
-        DRIVE_BACKWARD,
+        WAIT_BEFORE_FIRST_DRIVE,
+        DRIVE_FORWARD_1,
+        WAIT_BEFORE_JIGGLE_1,
+        WAIT_AFTER_JIGGLE_1,
+        WAIT_BEFORE_BACKWARD_1,
+
+        DRIVE_BACKWARD_1,
+        WAIT_BEFORE_INTAKE_1,
+        INTAKE_1,
+        WAIT_BEFORE_FORWARD_2,
+
+        DRIVE_FORWARD_2,
+        WAIT_BEFORE_JIGGLE_2,
+        WAIT_AFTER_JIGGLE_2,
+        WAIT_BEFORE_BACKWARD_2,
+
+        DRIVE_BACKWARD_2,
+        WAIT_BEFORE_INTAKE_2,
+        INTAKE_2,
+
         FINISHED
     }
 
@@ -72,92 +87,145 @@ public class TrafficConesFlowerAuton extends OpMode {
 
         intake = hardwareMap.get(DcMotor.class, "intake");
         intake.setDirection(DcMotorSimple.Direction.FORWARD);
+        intake.setPower(0);
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        // Intake MUST start OFF
-        intake.setPower(0);
-
-        // Original flower positions during INIT
-        setFlowersOriginal();
+        // Starting flower position
+        leftFlower.setPosition(LEFT_INITIAL);
+        rightFlower.setPosition(RIGHT_INITIAL);
 
         telemetry.addLine("Traffic Cones Flower Auton");
-        telemetry.addLine("Ready - Intake OFF");
+        telemetry.addLine("Start pose: (9, 9, 90 degrees)");
         telemetry.update();
     }
 
     @Override
     public void start() {
-        // Safety: intake OFF
-        intake.setPower(0);
+        // Bring the flowers down immediately
+        setFlowersDownInitial();
 
-        // Move flowers down
-        setFlowersDown();
-
-        enterState(State.WAIT_BEFORE_FORWARD);
+        // Pause before driving forward
+        enterState(State.WAIT_BEFORE_FIRST_DRIVE);
     }
 
     @Override
     public void loop() {
-
-        // SAFETY CHECK:
-        // Intake is OFF during every state except INTAKE.
-        if (state != State.INTAKE) {
-            intake.setPower(0);
-        }
-
         switch (state) {
 
-            case WAIT_BEFORE_FORWARD:
+            case WAIT_BEFORE_FIRST_DRIVE:
                 if (waitFinished(STEP_WAIT_MS)) {
-                    beginDrive(1, State.DRIVE_FORWARD);
+                    beginDrive(1, State.DRIVE_FORWARD_1);
                 }
                 break;
 
-            case DRIVE_FORWARD:
+            case DRIVE_FORWARD_1:
                 if (driveFinished()) {
                     follower.manual(0, 0, 0);
-
-                    // Move flowers to partial position
-                    setFlowersPartial();
-
-                    enterState(State.WAIT_BEFORE_INTAKE);
+                    enterState(State.WAIT_BEFORE_JIGGLE_1);
                 } else {
                     drive();
                 }
                 break;
 
-            case WAIT_BEFORE_INTAKE:
+            case WAIT_BEFORE_JIGGLE_1:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    setFlowersJiggle();
+                    enterState(State.WAIT_AFTER_JIGGLE_1);
+                }
+                break;
+
+            case WAIT_AFTER_JIGGLE_1:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    setFlowersReturn();
+                    enterState(State.WAIT_BEFORE_BACKWARD_1);
+                }
+                break;
+
+            case WAIT_BEFORE_BACKWARD_1:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    beginDrive(-1, State.DRIVE_BACKWARD_1);
+                }
+                break;
+
+            case DRIVE_BACKWARD_1:
+                if (driveFinished()) {
+                    follower.manual(0, 0, 0);
+                    enterState(State.WAIT_BEFORE_INTAKE_1);
+                } else {
+                    drive();
+                }
+                break;
+
+            case WAIT_BEFORE_INTAKE_1:
                 if (waitFinished(STEP_WAIT_MS)) {
                     intake.setPower(INTAKE_POWER);
-                    enterState(State.INTAKE);
+                    enterState(State.INTAKE_1);
                 }
                 break;
 
-            case INTAKE:
+            case INTAKE_1:
                 if (waitFinished(INTAKE_DURATION_MS)) {
-                    // Turn intake OFF immediately
                     intake.setPower(0);
-
-                    // Return flowers to original INIT positions
-                    setFlowersOriginal();
-
-                    enterState(State.WAIT_BEFORE_BACKWARD);
+                    enterState(State.WAIT_BEFORE_FORWARD_2);
                 }
                 break;
 
-            case WAIT_BEFORE_BACKWARD:
+            case WAIT_BEFORE_FORWARD_2:
                 if (waitFinished(STEP_WAIT_MS)) {
-                    beginDrive(-1, State.DRIVE_BACKWARD);
+                    beginDrive(1, State.DRIVE_FORWARD_2);
                 }
                 break;
 
-            case DRIVE_BACKWARD:
+            case DRIVE_FORWARD_2:
                 if (driveFinished()) {
                     follower.manual(0, 0, 0);
-                    intake.setPower(0);
-                    enterState(State.FINISHED);
+                    setFlowersReturn();
+                    enterState(State.WAIT_BEFORE_JIGGLE_2);
                 } else {
                     drive();
+                }
+                break;
+
+            case WAIT_BEFORE_JIGGLE_2:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    setFlowersJiggle();
+                    enterState(State.WAIT_AFTER_JIGGLE_2);
+                }
+                break;
+
+            case WAIT_AFTER_JIGGLE_2:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    setFlowersReturn();
+                    enterState(State.WAIT_BEFORE_BACKWARD_2);
+                }
+                break;
+
+            case WAIT_BEFORE_BACKWARD_2:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    beginDrive(-1, State.DRIVE_BACKWARD_2);
+                }
+                break;
+
+            case DRIVE_BACKWARD_2:
+                if (driveFinished()) {
+                    follower.manual(0, 0, 0);
+                    enterState(State.WAIT_BEFORE_INTAKE_2);
+                } else {
+                    drive();
+                }
+                break;
+
+            case WAIT_BEFORE_INTAKE_2:
+                if (waitFinished(STEP_WAIT_MS)) {
+                    intake.setPower(INTAKE_POWER);
+                    enterState(State.INTAKE_2);
+                }
+                break;
+
+            case INTAKE_2:
+                if (waitFinished(INTAKE_DURATION_MS)) {
+                    intake.setPower(0);
+                    enterState(State.FINISHED);
                 }
                 break;
 
@@ -170,30 +238,27 @@ public class TrafficConesFlowerAuton extends OpMode {
         follower.update();
 
         telemetry.addData("State", state);
-        telemetry.addData("Intake Power", "%.2f", intake.getPower());
-        telemetry.addData("Left Flower", "%.4f", leftFlower.getPosition());
-        telemetry.addData("Right Flower", "%.4f", rightFlower.getPosition());
         telemetry.addData("X", "%.2f", follower.pose().x());
         telemetry.addData("Y", "%.2f", follower.pose().y());
         telemetry.addData("Heading", "%.1f",
                 Math.toDegrees(follower.pose().heading()));
-
+        telemetry.addData("Intake Power", "%.2f", intake.getPower());
         telemetry.update();
     }
 
-    private void setFlowersOriginal() {
-        leftFlower.setPosition(LEFT_INITIAL);
-        rightFlower.setPosition(RIGHT_INITIAL);
-    }
-
-    private void setFlowersDown() {
+    private void setFlowersDownInitial() {
         leftFlower.setPosition(LEFT_DOWN);
         rightFlower.setPosition(RIGHT_DOWN);
     }
 
-    private void setFlowersPartial() {
-        leftFlower.setPosition(LEFT_PARTIAL);
-        rightFlower.setPosition(RIGHT_PARTIAL);
+    private void setFlowersJiggle() {
+        leftFlower.setPosition(LEFT_JIGGLE);
+        rightFlower.setPosition(RIGHT_JIGGLE);
+    }
+
+    private void setFlowersReturn() {
+        leftFlower.setPosition(LEFT_RETURN);
+        rightFlower.setPosition(RIGHT_RETURN);
     }
 
     private void enterState(State newState) {
@@ -237,8 +302,6 @@ public class TrafficConesFlowerAuton extends OpMode {
     public void stop() {
         follower.stop();
         follower.update();
-
-        // Always stop intake when OpMode ends
         intake.setPower(0);
     }
 }
