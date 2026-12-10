@@ -14,8 +14,9 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 @Autonomous(name = "Traffic Cones Flower Auton", group = "Traffic Cones")
 public class TrafficConesFlowerAuton extends OpMode {
 
-    // Adjustable values
-    private static final double DRIVE_DISTANCE = 6.0;
+    // Adjustable drive values
+    private static final double FORWARD_DISTANCE = 6.0;
+    private static final double BACKWARD_DISTANCE = 1.0;
     private static final double DRIVE_POWER = 0.5;
 
     private static final double INTAKE_POWER = 0.45;
@@ -100,7 +101,7 @@ public class TrafficConesFlowerAuton extends OpMode {
 
     @Override
     public void start() {
-        // Bring the flowers down immediately when autonomous starts
+        // Bring the flowers down immediately
         setFlowersDownInitial();
 
         // Pause before driving forward
@@ -290,7 +291,11 @@ public class TrafficConesFlowerAuton extends OpMode {
         double traveled = dx * Math.cos(heading)
                 + dy * Math.sin(heading);
 
-        return traveled * driveDirection >= DRIVE_DISTANCE;
+        double targetDistance = driveDirection > 0
+                ? FORWARD_DISTANCE
+                : BACKWARD_DISTANCE;
+
+        return traveled * driveDirection >= targetDistance;
     }
 
     @Override
