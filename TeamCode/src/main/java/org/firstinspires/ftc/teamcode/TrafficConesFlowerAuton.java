@@ -14,30 +14,29 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 @Autonomous(name = "Traffic Cones Flower Auton", group = "Traffic Cones")
 public class TrafficConesFlowerAuton extends OpMode {
 
-    // Adjustable drive values
+    // Drive settings
     private static final double FORWARD_DISTANCE = 6.0;
     private static final double BACKWARD_DISTANCE = 1.0;
     private static final double DRIVE_POWER = 0.5;
 
-    private static final double INTAKE_POWER = 0.45;
-    private static final long INTAKE_DURATION_MS = 3000;
+    // Intake settings
+    private static final double INTAKE_POWER = 0.6;
+    private static final long INTAKE_DURATION_MS = 5000;
 
     // Timing between steps
     private static final long STEP_WAIT_MS = 500;
 
-    // Flower positions
+    // Original flower positions
     private static final double LEFT_INITIAL = 0.0017;
     private static final double RIGHT_INITIAL = 1.0;
 
+    // Original down position
     private static final double LEFT_DOWN = 0.6017;
     private static final double RIGHT_DOWN = 0.4;
 
-    private static final double LEFT_JIGGLE = 0.5811;
-    private static final double RIGHT_JIGGLE = 0.42;
-
-    // Position to return to after a jiggle
-    private static final double LEFT_RETURN = 0.6017;
-    private static final double RIGHT_RETURN = 0.42;
+    // New partial position
+    private static final double LEFT_PARTIAL = 0.5511;
+    private static final double RIGHT_PARTIAL = 0.45;
 
     private Follower follower;
     private Servo leftFlower;
@@ -45,26 +44,13 @@ public class TrafficConesFlowerAuton extends OpMode {
     private DcMotor intake;
 
     private enum State {
-        WAIT_BEFORE_FIRST_DRIVE,
-        DRIVE_FORWARD_1,
-        WAIT_BEFORE_JIGGLE_1,
-        WAIT_AFTER_JIGGLE_1,
-        WAIT_BEFORE_BACKWARD_1,
-
-        DRIVE_BACKWARD_1,
-        WAIT_BEFORE_INTAKE_1,
-        INTAKE_1,
-        WAIT_BEFORE_FORWARD_2,
-
-        DRIVE_FORWARD_2,
-        WAIT_BEFORE_JIGGLE_2,
-        WAIT_AFTER_JIGGLE_2,
-        WAIT_BEFORE_BACKWARD_2,
-
-        DRIVE_BACKWARD_2,
-        WAIT_BEFORE_INTAKE_2,
-        INTAKE_2,
-
+        WAIT_BEFORE_FORWARD,
+        DRIVE_FORWARD,
+        WAIT_BEFORE_PARTIAL,
+        WAIT_BEFORE_INTAKE,
+        INTAKE,
+        WAIT_BEFORE_BACKWARD,
+        DRIVE_BACKWARD,
         FINISHED
     }
 
@@ -90,7 +76,7 @@ public class TrafficConesFlowerAuton extends OpMode {
         intake.setPower(0);
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        // Starting flower position
+        // Original starting flower position
         leftFlower.setPosition(LEFT_INITIAL);
         rightFlower.setPosition(RIGHT_INITIAL);
 
@@ -101,131 +87,65 @@ public class TrafficConesFlowerAuton extends OpMode {
 
     @Override
     public void start() {
-        // Bring the flowers down immediately
-        setFlowersDownInitial();
+        // Move flowers to original down position immediately
+        setFlowersDown();
 
-        // Pause before driving forward
-        enterState(State.WAIT_BEFORE_FIRST_DRIVE);
+        // Wait before driving forward
+        enterState(State.WAIT_BEFORE_FORWARD);
     }
 
     @Override
     public void loop() {
         switch (state) {
 
-            case WAIT_BEFORE_FIRST_DRIVE:
+            case WAIT_BEFORE_FORWARD:
                 if (waitFinished(STEP_WAIT_MS)) {
-                    beginDrive(1, State.DRIVE_FORWARD_1);
+                    beginDrive(1, State.DRIVE_FORWARD);
                 }
                 break;
 
-            case DRIVE_FORWARD_1:
+            case DRIVE_FORWARD:
                 if (driveFinished()) {
                     follower.manual(0, 0, 0);
-                    enterState(State.WAIT_BEFORE_JIGGLE_1);
+                    enterState(State.WAIT_BEFORE_PARTIAL);
                 } else {
                     drive();
                 }
                 break;
 
-            case WAIT_BEFORE_JIGGLE_1:
+            case WAIT_BEFORE_PARTIAL:
                 if (waitFinished(STEP_WAIT_MS)) {
-                    setFlowersJiggle();
-                    enterState(State.WAIT_AFTER_JIGGLE_1);
+                    setFlowersPartial();
+                    enterState(State.WAIT_BEFORE_INTAKE);
                 }
                 break;
 
-            case WAIT_AFTER_JIGGLE_1:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    setFlowersReturn();
-                    enterState(State.WAIT_BEFORE_BACKWARD_1);
-                }
-                break;
-
-            case WAIT_BEFORE_BACKWARD_1:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    beginDrive(-1, State.DRIVE_BACKWARD_1);
-                }
-                break;
-
-            case DRIVE_BACKWARD_1:
-                if (driveFinished()) {
-                    follower.manual(0, 0, 0);
-                    enterState(State.WAIT_BEFORE_INTAKE_1);
-                } else {
-                    drive();
-                }
-                break;
-
-            case WAIT_BEFORE_INTAKE_1:
+            case WAIT_BEFORE_INTAKE:
                 if (waitFinished(STEP_WAIT_MS)) {
                     intake.setPower(INTAKE_POWER);
-                    enterState(State.INTAKE_1);
+                    enterState(State.INTAKE);
                 }
                 break;
 
-            case INTAKE_1:
+            case INTAKE:
                 if (waitFinished(INTAKE_DURATION_MS)) {
                     intake.setPower(0);
-                    enterState(State.WAIT_BEFORE_FORWARD_2);
+                    enterState(State.WAIT_BEFORE_BACKWARD);
                 }
                 break;
 
-            case WAIT_BEFORE_FORWARD_2:
+            case WAIT_BEFORE_BACKWARD:
                 if (waitFinished(STEP_WAIT_MS)) {
-                    beginDrive(1, State.DRIVE_FORWARD_2);
+                    beginDrive(-1, State.DRIVE_BACKWARD);
                 }
                 break;
 
-            case DRIVE_FORWARD_2:
+            case DRIVE_BACKWARD:
                 if (driveFinished()) {
                     follower.manual(0, 0, 0);
-                    setFlowersReturn();
-                    enterState(State.WAIT_BEFORE_JIGGLE_2);
-                } else {
-                    drive();
-                }
-                break;
-
-            case WAIT_BEFORE_JIGGLE_2:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    setFlowersJiggle();
-                    enterState(State.WAIT_AFTER_JIGGLE_2);
-                }
-                break;
-
-            case WAIT_AFTER_JIGGLE_2:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    setFlowersReturn();
-                    enterState(State.WAIT_BEFORE_BACKWARD_2);
-                }
-                break;
-
-            case WAIT_BEFORE_BACKWARD_2:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    beginDrive(-1, State.DRIVE_BACKWARD_2);
-                }
-                break;
-
-            case DRIVE_BACKWARD_2:
-                if (driveFinished()) {
-                    follower.manual(0, 0, 0);
-                    enterState(State.WAIT_BEFORE_INTAKE_2);
-                } else {
-                    drive();
-                }
-                break;
-
-            case WAIT_BEFORE_INTAKE_2:
-                if (waitFinished(STEP_WAIT_MS)) {
-                    intake.setPower(INTAKE_POWER);
-                    enterState(State.INTAKE_2);
-                }
-                break;
-
-            case INTAKE_2:
-                if (waitFinished(INTAKE_DURATION_MS)) {
-                    intake.setPower(0);
                     enterState(State.FINISHED);
+                } else {
+                    drive();
                 }
                 break;
 
@@ -243,22 +163,19 @@ public class TrafficConesFlowerAuton extends OpMode {
         telemetry.addData("Heading", "%.1f",
                 Math.toDegrees(follower.pose().heading()));
         telemetry.addData("Intake Power", "%.2f", intake.getPower());
+        telemetry.addData("Left Flower", "%.4f", leftFlower.getPosition());
+        telemetry.addData("Right Flower", "%.4f", rightFlower.getPosition());
         telemetry.update();
     }
 
-    private void setFlowersDownInitial() {
+    private void setFlowersDown() {
         leftFlower.setPosition(LEFT_DOWN);
         rightFlower.setPosition(RIGHT_DOWN);
     }
 
-    private void setFlowersJiggle() {
-        leftFlower.setPosition(LEFT_JIGGLE);
-        rightFlower.setPosition(RIGHT_JIGGLE);
-    }
-
-    private void setFlowersReturn() {
-        leftFlower.setPosition(LEFT_RETURN);
-        rightFlower.setPosition(RIGHT_RETURN);
+    private void setFlowersPartial() {
+        leftFlower.setPosition(LEFT_PARTIAL);
+        rightFlower.setPosition(RIGHT_PARTIAL);
     }
 
     private void enterState(State newState) {
