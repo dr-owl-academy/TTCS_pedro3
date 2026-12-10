@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
-
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -12,289 +11,271 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "TrafficConesFlowerAuton", group = "Traffic Cones")
+@Autonomous(name = "Traffic Cones Flower Auton", group = "Traffic Cones")
 public class TrafficConesFlowerAuton extends OpMode {
 
-    // =========================
-    // ADJUSTABLE VARIABLES
-    // =========================
-
-    private static final double DRIVE_DISTANCE = 5.0; // inches
+    // Adjustable values
+    private static final double DRIVE_DISTANCE = 5.0;
     private static final double DRIVE_POWER = 0.35;
 
     private static final double INTAKE_POWER = 0.45;
-    private static final long INTAKE_DURATION = 3000; // milliseconds
+    private static final long INTAKE_DURATION_MS = 3000;
 
-    private static final long SERVO_WAIT = 350; // milliseconds
+    private static final long SERVO_WAIT_MS = 350;
+    private static final long JIGGLE_WAIT_MS = 1000;
 
-    // =========================
-    // FLOWER POSITIONS
-    // =========================
-
+    // Flower positions
     private static final double LEFT_INITIAL = 0.0017;
     private static final double RIGHT_INITIAL = 1.0;
 
     private static final double LEFT_DOWN = 0.6017;
-    private static final double RIGHT_DOWN_INITIAL = 0.4;
+    private static final double RIGHT_DOWN = 0.4;
 
     private static final double LEFT_JIGGLE = 0.5811;
     private static final double RIGHT_JIGGLE = 0.42;
 
-    private static final double LEFT_DOWN_FINAL = 0.6017;
-    private static final double RIGHT_DOWN_FINAL = 0.42;
-
-    // =========================
-    // HARDWARE
-    // =========================
-
     private Follower follower;
-
-    private DcMotor intake;
-
     private Servo leftFlower;
     private Servo rightFlower;
+    private DcMotor intake;
 
-    // =========================
-    // STATE MACHINE
-    // =========================
+    private enum State {
+        WAIT_INITIAL_DOWN,
 
-    private int state = 0;
+        DRIVE_FORWARD_1,
+        WAIT_BEFORE_JIGGLE_1,
+        WAIT_AFTER_JIGGLE_1,
+        WAIT_AFTER_DOWN_1,
+
+        DRIVE_BACKWARD_1,
+        INTAKE_1,
+
+        DRIVE_FORWARD_2,
+        WAIT_BEFORE_JIGGLE_2,
+        WAIT_AFTER_JIGGLE_2,
+
+        DRIVE_BACKWARD_2,
+        INTAKE_2,
+
+        FINISHED
+    }
+
+    private State state;
+
     private long stateStartTime;
 
     private Pose driveStartPose;
-    private int driveDirection;
+    private double driveDirection;
 
     @Override
     public void init() {
-
-        // Initialize PedroPathing using your existing Constants.
         follower = Constants.createFollower(hardwareMap);
+        follower.setPose(new Pose(9, 9, Math.toRadians(90)));
 
-        // Same starting pose as your TeleOp.
-        follower.setPose(
-                new Pose(9, 9, Math.toRadians(90))
-        );
-
-        // Initialize intake.
-        intake = hardwareMap.get(DcMotor.class, "intake");
-        intake.setDirection(DcMotorSimple.Direction.FORWARD);
-        intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        intake.setPower(0);
-
-        // Initialize flower servos using the same directions as TeleOp.
         leftFlower = hardwareMap.get(Servo.class, "leftFlower");
         rightFlower = hardwareMap.get(Servo.class, "rightFlower");
 
         leftFlower.setDirection(Servo.Direction.FORWARD);
         rightFlower.setDirection(Servo.Direction.REVERSE);
 
-        telemetry.addLine("Flower Test Auto Ready");
-        telemetry.addLine("Starting pose: (9, 9, 90 degrees)");
+        intake = hardwareMap.get(DcMotor.class, "intake");
+        intake.setDirection(DcMotorSimple.Direction.FORWARD);
+        intake.setPower(0);
+        intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+
+        // Initial flower position
+        leftFlower.setPosition(LEFT_INITIAL);
+        rightFlower.setPosition(RIGHT_INITIAL);
+
+        telemetry.addLine("Traffic Cones Flower Auton");
+        telemetry.addLine("Start pose: (9, 9, 90 degrees)");
         telemetry.update();
     }
 
     @Override
     public void start() {
-        state = 0;
+        state = State.WAIT_INITIAL_DOWN;
         stateStartTime = System.currentTimeMillis();
     }
 
     @Override
     public void loop() {
 
-        // Default to stopping the drivetrain unless a drive state commands it.
-        follower.manual(0, 0, 0);
-
         switch (state) {
 
-            // STEP 1: Initial flower position.
-            case 0:
-                setFlowers(LEFT_INITIAL, RIGHT_INITIAL);
-                nextState(1);
-                break;
-
-            // STEP 2: Flowers down.
-            case 1:
-                if (waited(SERVO_WAIT)) {
-                    setFlowers(LEFT_DOWN, RIGHT_DOWN_INITIAL);
-                    nextState(2);
+            // Lower flowers
+            case WAIT_INITIAL_DOWN:
+                if (waitFinished(SERVO_WAIT_MS)) {
+                    setFlowersDown();
+                    beginDrive(1, State.DRIVE_FORWARD_1);
                 }
                 break;
 
-            // STEP 3: Drive forward 5 inches.
-            case 2:
-                if (waited(SERVO_WAIT)) {
-                    beginDrive(1, 3);
-                }
-                break;
-
-            // STEP 4: Jiggle.
-            case 3:
+            // First forward drive
+            case DRIVE_FORWARD_1:
                 if (driveFinished()) {
-                    setFlowers(LEFT_JIGGLE, RIGHT_JIGGLE);
-                    nextState(4);
+                    follower.manual(0, 0, 0);
+                    enterState(State.WAIT_BEFORE_JIGGLE_1);
+                } else {
+                    drive();
                 }
                 break;
 
-            // STEP 5: Return directly to down position.
-            // There is NO move-up step.
-            case 4:
-                if (waited(SERVO_WAIT)) {
-                    setFlowers(LEFT_DOWN_FINAL, RIGHT_DOWN_FINAL);
-                    nextState(5);
+            // Wait one second BEFORE first jiggle
+            case WAIT_BEFORE_JIGGLE_1:
+                if (waitFinished(JIGGLE_WAIT_MS)) {
+                    setFlowersJiggle();
+                    enterState(State.WAIT_AFTER_JIGGLE_1);
                 }
                 break;
 
-            // STEP 6: Drive backward 5 inches.
-            case 5:
-                if (waited(SERVO_WAIT)) {
-                    beginDrive(-1, 6);
+            // Let jiggle position settle
+            case WAIT_AFTER_JIGGLE_1:
+                if (waitFinished(SERVO_WAIT_MS)) {
+                    setFlowersDown();
+                    enterState(State.WAIT_AFTER_DOWN_1);
                 }
                 break;
 
-            // STEP 7: Intake for 3 seconds.
-            case 6:
+            // Let flowers settle before driving backward
+            case WAIT_AFTER_DOWN_1:
+                if (waitFinished(SERVO_WAIT_MS)) {
+                    beginDrive(-1, State.DRIVE_BACKWARD_1);
+                }
+                break;
+
+            // First backward drive
+            case DRIVE_BACKWARD_1:
                 if (driveFinished()) {
+                    follower.manual(0, 0, 0);
                     intake.setPower(INTAKE_POWER);
-                    nextState(7);
+                    enterState(State.INTAKE_1);
+                } else {
+                    drive();
                 }
                 break;
 
-            // STEP 8: Drive forward 5 inches.
-            case 7:
-                if (waited(INTAKE_DURATION)) {
+            // First intake period
+            case INTAKE_1:
+                if (waitFinished(INTAKE_DURATION_MS)) {
                     intake.setPower(0);
-                    beginDrive(1, 8);
+                    beginDrive(1, State.DRIVE_FORWARD_2);
                 }
                 break;
 
-            // STEP 9: Flowers down again.
-            case 8:
+            // Second forward drive
+            case DRIVE_FORWARD_2:
                 if (driveFinished()) {
-                    setFlowers(LEFT_DOWN_FINAL, RIGHT_DOWN_FINAL);
-                    nextState(9);
+                    follower.manual(0, 0, 0);
+
+                    // Set flowers down again after arriving
+                    setFlowersDown();
+                    enterState(State.WAIT_BEFORE_JIGGLE_2);
+                } else {
+                    drive();
                 }
                 break;
 
-            // STEP 10: Jiggle again.
-            case 9:
-                if (waited(SERVO_WAIT)) {
-                    setFlowers(LEFT_JIGGLE, RIGHT_JIGGLE);
-                    nextState(10);
+            // Wait one second BEFORE second jiggle
+            case WAIT_BEFORE_JIGGLE_2:
+                if (waitFinished(JIGGLE_WAIT_MS)) {
+                    setFlowersJiggle();
+                    enterState(State.WAIT_AFTER_JIGGLE_2);
                 }
                 break;
 
-            // STEP 11: Drive backward 5 inches.
-            case 10:
-                if (waited(SERVO_WAIT)) {
-                    beginDrive(-1, 11);
+            // Let second jiggle settle
+            case WAIT_AFTER_JIGGLE_2:
+                if (waitFinished(SERVO_WAIT_MS)) {
+                    beginDrive(-1, State.DRIVE_BACKWARD_2);
                 }
                 break;
 
-            // STEP 12: Intake again for 3 seconds.
-            case 11:
+            // Second backward drive
+            case DRIVE_BACKWARD_2:
                 if (driveFinished()) {
+                    follower.manual(0, 0, 0);
                     intake.setPower(INTAKE_POWER);
-                    nextState(12);
+                    enterState(State.INTAKE_2);
+                } else {
+                    drive();
                 }
                 break;
 
-            // Finish.
-            case 12:
-                if (waited(INTAKE_DURATION)) {
+            // Second intake period
+            case INTAKE_2:
+                if (waitFinished(INTAKE_DURATION_MS)) {
                     intake.setPower(0);
-                    nextState(13);
+                    follower.manual(0, 0, 0);
+                    enterState(State.FINISHED);
                 }
                 break;
 
-            case 13:
-                // Autonomous complete.
+            case FINISHED:
                 follower.manual(0, 0, 0);
                 intake.setPower(0);
                 break;
         }
 
-        // PedroPathing must update every loop.
         follower.update();
 
-        Pose currentPose = follower.pose();
-
         telemetry.addData("State", state);
-        telemetry.addData("X", "%.2f", currentPose.x());
-        telemetry.addData("Y", "%.2f", currentPose.y());
+        telemetry.addData("X", "%.2f", follower.pose().x());
+        telemetry.addData("Y", "%.2f", follower.pose().y());
         telemetry.addData("Heading", "%.1f",
-                Math.toDegrees(currentPose.heading()));
-
-        telemetry.addData("Intake Power", intake.getPower());
-        telemetry.addData("Left Flower", "%.4f",
-                leftFlower.getPosition());
-        telemetry.addData("Right Flower", "%.4f",
-                rightFlower.getPosition());
-
-        telemetry.addData("Status",
-                state == 13 ? "COMPLETE" : "RUNNING");
-
+                Math.toDegrees(follower.pose().heading()));
+        telemetry.addData("Intake Power", "%.2f", intake.getPower());
         telemetry.update();
     }
 
-    // =========================
-    // HELPER METHODS
-    // =========================
-
-    private void setFlowers(double left, double right) {
-        leftFlower.setPosition(left);
-        rightFlower.setPosition(right);
+    private void setFlowersDown() {
+        leftFlower.setPosition(LEFT_DOWN);
+        rightFlower.setPosition(RIGHT_DOWN);
     }
 
-    private void nextState(int next) {
-        state = next;
+    private void setFlowersJiggle() {
+        leftFlower.setPosition(LEFT_JIGGLE);
+        rightFlower.setPosition(RIGHT_JIGGLE);
+    }
+
+    private void enterState(State newState) {
+        state = newState;
         stateStartTime = System.currentTimeMillis();
     }
 
-    private boolean waited(long duration) {
+    private boolean waitFinished(long duration) {
         return System.currentTimeMillis() - stateStartTime >= duration;
     }
 
-    private void beginDrive(int direction, int nextState) {
+    private void beginDrive(double direction, State driveState) {
         driveDirection = direction;
         driveStartPose = follower.pose();
-        state = nextState;
+        enterState(driveState);
+    }
+
+    private void drive() {
+        follower.manual(driveDirection * DRIVE_POWER, 0, 0);
     }
 
     private boolean driveFinished() {
-
         Pose currentPose = follower.pose();
-
-        // Measure movement along the robot's starting heading.
-        double dx = currentPose.x() - driveStartPose.x();
-        double dy = currentPose.y() - driveStartPose.y();
 
         double heading = driveStartPose.heading();
 
-        double projectedDistance =
-                dx * Math.cos(heading) +
-                        dy * Math.sin(heading);
+        double dx = currentPose.x() - driveStartPose.x();
+        double dy = currentPose.y() - driveStartPose.y();
 
-        double distanceTravelled =
-                driveDirection * projectedDistance;
+        // Measure movement along the robot's starting heading
+        double traveled = dx * Math.cos(heading)
+                + dy * Math.sin(heading);
 
-        if (distanceTravelled >= DRIVE_DISTANCE) {
-            follower.manual(0, 0, 0);
-            return true;
-        }
-
-        // Positive direction = forward.
-        // Negative direction = backward.
-        follower.manual(driveDirection * DRIVE_POWER, 0, 0);
-
-        return false;
+        return traveled * driveDirection >= DRIVE_DISTANCE;
     }
 
     @Override
     public void stop() {
         follower.stop();
         follower.update();
-
         intake.setPower(0);
     }
 }
