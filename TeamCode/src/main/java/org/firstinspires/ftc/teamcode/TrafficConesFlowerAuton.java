@@ -15,8 +15,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class TrafficConesFlowerAuton extends OpMode {
 
     // Adjustable values
-    private static final double DRIVE_DISTANCE = 5.0;
-    private static final double DRIVE_POWER = 0.35;
+    private static final double DRIVE_DISTANCE = 6.0;
+    private static final double DRIVE_POWER = 0.5;
 
     private static final double INTAKE_POWER = 0.45;
     private static final long INTAKE_DURATION_MS = 3000;
