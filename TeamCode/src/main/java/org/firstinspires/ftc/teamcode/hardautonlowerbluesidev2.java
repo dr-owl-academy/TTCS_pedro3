@@ -49,34 +49,34 @@ public class hardautonlowerbluesidev2 extends OpMode {
             new Pose(103, 30, Math.toRadians(-90));
 
     private static final Pose TARGET_POSE =
-            new Pose(94, 13, Math.toRadians(-90));
+            new Pose(96, 13, Math.toRadians(-90));
 
     private static final Pose FOURTH_POSE =
             new Pose(85, 29, Math.toRadians(90));
 
     private static final Pose FIFTH_POSE =
-            new Pose(115, 19, Math.toRadians(90));
+            new Pose(121, 19, Math.toRadians(90));
 
     private static final Pose SIXTH_POSE =
             new Pose(121, 131, Math.toRadians(0));
 
     private static final Pose SEVENTH_POSE =
-            new Pose(121, 131, Math.toRadians(-125));
+            new Pose(131, 131, Math.toRadians(0));
 
     private static final Pose EIGHTH_POSE =
-            new Pose(107, 41, Math.toRadians(0));
+            new Pose(117, 41, Math.toRadians(0));
 
     private static final Pose NINTH_POSE =
-            new Pose(112, 101, Math.toRadians(0));
+            new Pose(122, 101, Math.toRadians(0));
 
     private static final Pose TENTH_POSE =
-            new Pose(85, 114, Math.toRadians(-90));
+            new Pose(85, 114, Math.toRadians(0));
 
     private static final Pose ELEVENTH_POSE =
             new Pose(128, 94, Math.toRadians(0));
 
     private static final Pose TWELFTH_POSE =
-            new Pose(120, 94, Math.toRadians(-90));
+            new Pose(120, 94, Math.toRadians(0));
 
     private static final Pose EIGHTEENTH_POSE =
             new Pose(128, 47.484, Math.toRadians(-90));
