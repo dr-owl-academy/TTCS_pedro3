@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.bylazar.telemetry.PanelsTelemetry;
+import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -19,8 +21,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * Left stick: drive and strafe. Right stick X: turn.
  * Tap RT: intake at +0.65. Tap LT: reverse intake at -0.65. X: stop intake.
  * RB / LB: move right flower +0.01 / -0.01; left flower moves oppositely.
- * A: unused. B: switch which shooter is selected for P/F tuning.
- * D-pad left / right: select P / F. D-pad up / down: increase / decrease gain.
+ * A and B: unused.
+ * D-pad left / right: select pollen P / F. D-pad up / down: increase / decrease that gain.
  * Y: cycle gain step (starts at 0.1, then 1.0, then 0.01). I and D stay at zero.
  *
  * GAMEPAD 2
@@ -50,6 +52,7 @@ public class TrafficConesTuning extends OpMode {
     private double hiveDistanceIn, distanceTarget, pollenCommand;
 
     private Follower follower;
+    private TelemetryManager panels;
     private DcMotor intake, transfer;
     private DcMotorEx pollenShooter, nectarShooter;
     private Servo leftFlower, rightFlower, turret, pollenHood, nectarHood;
@@ -57,12 +60,14 @@ public class TrafficConesTuning extends OpMode {
     private final Gamepad driver = new Gamepad(), lastDriver = new Gamepad();
     private final Gamepad operator = new Gamepad(), lastOperator = new Gamepad();
 
-    private static final double SHOOTER_START_P = 2.5;
-    private static final double SHOOTER_START_F = 13.67;
+    private static final double POLLEN_START_P = 2.5;
+    private static final double POLLEN_START_F = 13.67;
+    private static final double NECTAR_P = 5.1;
+    private static final double NECTAR_F = 12.27;
     private static final double[] GAIN_STEPS = {0.01, 0.1, 1.0};
     private int gainStepIndex = 1;
-    private boolean tunePollen = true, tuneF = true;
-    private PIDFCoefficients pollenGains, nectarGains;
+    private boolean tuneF = true;
+    private PIDFCoefficients pollenGains;
 
     private static final double INTAKE_POWER = 0.65;
     private int nectarTarget = 1680; // ticks/sec
@@ -70,6 +75,7 @@ public class TrafficConesTuning extends OpMode {
 
     @Override
     public void init() {
+        panels = PanelsTelemetry.INSTANCE.getTelemetry();
         follower = Constants.createFollower(hardwareMap);
         follower.setPose(new Pose(9, 9, Math.toRadians(90)));
 
@@ -84,8 +90,8 @@ public class TrafficConesTuning extends OpMode {
 
         pollenShooter = initShooter("pollenShooter", DcMotorSimple.Direction.REVERSE);
         nectarShooter = initShooter("nectarShooter", DcMotorSimple.Direction.REVERSE);
-        pollenGains = applyGains(pollenShooter, SHOOTER_START_P, SHOOTER_START_F);
-        nectarGains = applyGains(nectarShooter, SHOOTER_START_P, SHOOTER_START_F);
+        setPollenGains(POLLEN_START_P, POLLEN_START_F);
+        nectarShooter.setVelocityPIDFCoefficients(NECTAR_P, 0, 0, NECTAR_F);
 
         leftFlower = initServo("leftFlower", Servo.Direction.FORWARD);
         rightFlower = initServo("rightFlower", Servo.Direction.REVERSE);
@@ -106,9 +112,9 @@ public class TrafficConesTuning extends OpMode {
         return motor;
     }
 
-    private PIDFCoefficients applyGains(DcMotorEx motor, double p, double f) {
-        motor.setVelocityPIDFCoefficients(p, 0, 0, f);
-        return motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+    private void setPollenGains(double p, double f) {
+        pollenShooter.setVelocityPIDFCoefficients(p, 0, 0, f);
+        pollenGains = pollenShooter.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
     }
 
     private Servo initServo(String name, Servo.Direction direction) {
@@ -142,7 +148,7 @@ public class TrafficConesTuning extends OpMode {
         Pose pose = follower.pose();
         updateIntake();
         updateTransfer();
-        updateGains();
+        updatePollenGains();
         updateShooters(pose);
         updateServos();
         showTelemetry(pose);
@@ -182,10 +188,7 @@ public class TrafficConesTuning extends OpMode {
         }
     }
 
-    private void updateGains() {
-        if (pressed(driver.b, lastDriver.b) == 1) {
-            tunePollen = !tunePollen;
-        }
+    private void updatePollenGains() {
         if (driver.dpad_left) tuneF = false;
         if (driver.dpad_right) tuneF = true;
         if (pressed(driver.y, lastDriver.y) == 1) {
@@ -196,15 +199,10 @@ public class TrafficConesTuning extends OpMode {
                 - pressed(driver.dpad_down, lastDriver.dpad_down);
         if (direction == 0) return;
 
-        PIDFCoefficients gains = tunePollen ? pollenGains : nectarGains;
         double change = direction * GAIN_STEPS[gainStepIndex];
-        double p = tuneF ? gains.p : Math.max(0, gains.p + change);
-        double f = tuneF ? Math.max(0, gains.f + change) : gains.f;
-        if (tunePollen) {
-            pollenGains = applyGains(pollenShooter, p, f);
-        } else {
-            nectarGains = applyGains(nectarShooter, p, f);
-        }
+        double p = tuneF ? pollenGains.p : Math.max(0, pollenGains.p + change);
+        double f = tuneF ? Math.max(0, pollenGains.f + change) : pollenGains.f;
+        setPollenGains(p, f);
     }
 
     private static double pollenSpeedForDistance(double inches) {
@@ -276,6 +274,14 @@ public class TrafficConesTuning extends OpMode {
     }
 
     private void showTelemetry(Pose pose) {
+        double pollenActual = pollenShooter.getVelocity();
+        double nectarActual = nectarShooter.getVelocity();
+        panels.addData("Pollen actual (ticks/s)", pollenActual);
+        panels.addData("Pollen commanded (ticks/s)", pollenCommand);
+        panels.addData("Nectar actual (ticks/s)", nectarActual);
+        panels.addData("Nectar commanded (ticks/s)", nectarOn ? nectarTarget : 0);
+        panels.update();
+
         telemetry.addData("Pose (X, Y, heading)", "%.2f in, %.2f in, %.1f deg",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         telemetry.addData("intake power", "%.2f", intake.getPower());
@@ -283,14 +289,14 @@ public class TrafficConesTuning extends OpMode {
         telemetry.addData("Blue audience hive", "%.2f in | cubic %.0f ticks/sec",
                 hiveDistanceIn, distanceTarget);
         telemetry.addData("pollenShooter (ticks/sec)", "%s | %.0f actual | %.0f commanded",
-                pollenOn ? "ON" : "OFF", pollenShooter.getVelocity(), pollenCommand);
+                pollenOn ? "ON" : "OFF", pollenActual, pollenCommand);
         telemetry.addData("Pollen trim", "%+d ticks/sec", pollenTrim);
         telemetry.addData("nectarShooter (ticks/sec)", "%.0f actual | %d target | %s",
-                nectarShooter.getVelocity(), nectarTarget, nectarOn ? "ON" : "OFF");
-        telemetry.addData("Gamepad 1 tuning", "%s | %s | step %.2f",
-                tunePollen ? "pollen" : "nectar", tuneF ? "F" : "P", GAIN_STEPS[gainStepIndex]);
+                nectarActual, nectarTarget, nectarOn ? "ON" : "OFF");
+        telemetry.addData("Gamepad 1 tuning", "pollen | %s | step %.2f",
+                tuneF ? "F" : "P", GAIN_STEPS[gainStepIndex]);
         telemetry.addData("Pollen gains", "P %.3f | F %.3f | I 0 | D 0", pollenGains.p, pollenGains.f);
-        telemetry.addData("Nectar gains", "P %.3f | F %.3f | I 0 | D 0", nectarGains.p, nectarGains.f);
+        telemetry.addData("Nectar gains (fixed)", "P %.3f | F %.3f | I 0 | D 0", NECTAR_P, NECTAR_F);
         telemetry.addData("pollenHood position", "%.4f", pollenHood.getPosition());
         telemetry.addData("nectarHood position", "%.4f", nectarHood.getPosition());
         telemetry.addData("leftFlower position", "%.4f", leftFlower.getPosition());
