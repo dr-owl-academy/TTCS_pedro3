@@ -24,10 +24,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * Y: cycle gain step (starts at 0.1, then 1.0, then 0.01). I and D stay at zero.
  *
  * GAMEPAD 2
- * Right stick up/down: trim running pollen target by +/-100 ticks/sec per deflection.
- * Left stick up/down: adjust nectar target by +/-100 ticks/sec per deflection.
- * RT: rev pollen using live hive distance and clear pollen trim.
- * LT: start nectar at its target speed. A: stop both shooters.
+ * Right stick up/down: trim running pollen target by +/-10 ticks/sec per deflection.
+ * Left stick up/down: adjust nectar target by +/-10 ticks/sec per deflection.
+ * RT: start pollen at 1850 ticks/sec and clear trim. Track distance changes from there.
+ * LT: start nectar at its target speed (initially 1680 ticks/sec). A: stop both shooters.
  * RB / LB: run transfer forward / reverse at full power. B: stop transfer.
  * Y / X: increase / decrease turret position by 0.0014 per press.
  * D-pad up / down: increase / decrease pollen hood position by 0.017.
@@ -43,6 +43,8 @@ public class TrafficConesTuning extends OpMode {
     private static final double HIVE_X_IN = 84.0;
     private static final double HIVE_Y_IN = 60.0;
 
+    private static final int POLLEN_START_VELOCITY = 1850; // ticks/sec
+    private double pollenCurveAtStart;
     private boolean pollenOn;
     private int pollenTrim;
     private double hiveDistanceIn, distanceTarget, pollenCommand;
@@ -63,7 +65,7 @@ public class TrafficConesTuning extends OpMode {
     private PIDFCoefficients pollenGains, nectarGains;
 
     private static final double INTAKE_POWER = 0.65;
-    private int nectarTarget = 1700; // ticks/sec
+    private int nectarTarget = 1680; // ticks/sec
     private boolean nectarOn;
 
     @Override
@@ -215,7 +217,7 @@ public class TrafficConesTuning extends OpMode {
         hiveDistanceIn = Math.hypot(HIVE_X_IN - pose.x(), HIVE_Y_IN - pose.y());
         distanceTarget = pollenSpeedForDistance(hiveDistanceIn);
 
-        nectarTarget = Math.max(0, nectarTarget + 100 * stickStep(
+        nectarTarget = Math.max(0, nectarTarget + 10 * stickStep(
                 operator.left_stick_y, lastOperator.left_stick_y));
 
         if (operator.a) {
@@ -226,16 +228,23 @@ public class TrafficConesTuning extends OpMode {
             if (triggerPress(operator.right_trigger, lastOperator.right_trigger) == 1) {
                 pollenOn = true;
                 pollenTrim = 0;
+                pollenCurveAtStart = distanceTarget;
             } else if (pollenOn) {
-                pollenTrim += 100 * stickStep(operator.right_stick_y, lastOperator.right_stick_y);
+                pollenTrim += 10 * stickStep(operator.right_stick_y, lastOperator.right_stick_y);
             }
             if (triggerPress(operator.left_trigger, lastOperator.left_trigger) == 1) {
                 nectarOn = true;
             }
         }
 
-        pollenCommand = pollenOn && distanceTarget > 0
-                ? Math.max(0.0, distanceTarget + pollenTrim) : 0.0;
+        if (pollenOn && distanceTarget > 0) {
+            // If RT was pressed outside the curve's valid range, anchor at the first valid reading.
+            if (pollenCurveAtStart == 0.0) pollenCurveAtStart = distanceTarget;
+            double distanceAdjustment = distanceTarget - pollenCurveAtStart;
+            pollenCommand = Math.max(0.0, POLLEN_START_VELOCITY + distanceAdjustment + pollenTrim);
+        } else {
+            pollenCommand = 0.0;
+        }
         pollenShooter.setVelocity(pollenCommand);
         nectarShooter.setVelocity(nectarOn ? nectarTarget : 0);
     }
