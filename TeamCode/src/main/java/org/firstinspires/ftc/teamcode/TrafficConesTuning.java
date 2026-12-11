@@ -55,6 +55,8 @@ public class TrafficConesTuning extends OpMode {
     private final Gamepad driver = new Gamepad(), lastDriver = new Gamepad();
     private final Gamepad operator = new Gamepad(), lastOperator = new Gamepad();
 
+    private static final double SHOOTER_START_P = 2.5;
+    private static final double SHOOTER_START_F = 13.67;
     private static final double[] GAIN_STEPS = {0.01, 0.1, 1.0};
     private int gainStepIndex = 1;
     private boolean tunePollen = true, tuneF = true;
@@ -80,8 +82,8 @@ public class TrafficConesTuning extends OpMode {
 
         pollenShooter = initShooter("pollenShooter", DcMotorSimple.Direction.REVERSE);
         nectarShooter = initShooter("nectarShooter", DcMotorSimple.Direction.REVERSE);
-        pollenGains = initGains(pollenShooter);
-        nectarGains = initGains(nectarShooter);
+        pollenGains = applyGains(pollenShooter, SHOOTER_START_P, SHOOTER_START_F);
+        nectarGains = applyGains(nectarShooter, SHOOTER_START_P, SHOOTER_START_F);
 
         leftFlower = initServo("leftFlower", Servo.Direction.FORWARD);
         rightFlower = initServo("rightFlower", Servo.Direction.REVERSE);
@@ -100,11 +102,6 @@ public class TrafficConesTuning extends OpMode {
         motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         motor.setVelocity(0);
         return motor;
-    }
-
-    private PIDFCoefficients initGains(DcMotorEx motor) {
-        PIDFCoefficients gains = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
-        return applyGains(motor, gains.p, gains.f);
     }
 
     private PIDFCoefficients applyGains(DcMotorEx motor, double p, double f) {
