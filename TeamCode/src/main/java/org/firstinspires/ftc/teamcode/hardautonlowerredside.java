@@ -10,8 +10,10 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "lower red side auton (Pedro 3)") //for pedro 3
+@Autonomous(name = "lower red side auton (Pedro 3)")
 public class hardautonlowerredside extends OpMode {
+
+    private static final double TURN_TOLERANCE_RAD = Math.toRadians(2.0);
 
     private enum AutoState {
         PATH1,
@@ -38,6 +40,8 @@ public class hardautonlowerredside extends OpMode {
     private Follower follower;
     private final Path[] paths = new Path[18];
     private AutoState autoState = AutoState.PATH1;
+    private double activeTurnHeading = 0.0;
+    private boolean activeStepIsTurn = false;
 
     // =========================================
     // ROBOT POSES for FSM
@@ -79,6 +83,7 @@ public class hardautonlowerredside extends OpMode {
         buildPaths();
 
         autoState = AutoState.PATH1;
+        activeStepIsTurn = false;
 
         telemetry.addLine("Autonomous ready");
         telemetry.update();
@@ -127,67 +132,94 @@ public class hardautonlowerredside extends OpMode {
     }
 
     private Path makeConstantPath(Pose start, Pose end) {
+        double dx = end.x() - start.x();
+        double dy = end.y() - start.y();
+        if (Math.hypot(dx, dy) < 1e-4) {
+            return null;
+        }
         return line(start, end).constant(start);
+    }
+
+    private void runPathOrTurn(int pathIndex, double fallbackHeading, AutoState nextState) {
+        if (paths[pathIndex] != null) {
+            activeStepIsTurn = false;
+            follower.follow(paths[pathIndex]);
+        } else {
+            activeStepIsTurn = true;
+            activeTurnHeading = normalizeRadians(fallbackHeading);
+            Pose current = follower.pose();
+            follower.hold(new Pose(current.x(), current.y(), activeTurnHeading));
+        }
+        autoState = nextState;
+    }
+
+    private boolean isCurrentStepDone() {
+        if (activeStepIsTurn) {
+            double error = Math.abs(normalizeRadians(follower.pose().heading() - activeTurnHeading));
+            return error <= TURN_TOLERANCE_RAD;
+        }
+        return !follower.isBusy();
+    }
+
+    private double normalizeRadians(double angle) {
+        double wrapped = (angle + Math.PI) % (2.0 * Math.PI);
+        if (wrapped < 0.0) {
+            wrapped += 2.0 * Math.PI;
+        }
+        return wrapped - Math.PI;
     }
 
     private void autonomousPathUpdate() {
         switch (autoState) {
             case PATH1:
-                follower.follow(paths[0]);
-                autoState = AutoState.PATH2;
+                runPathOrTurn(0, DRIVE_START_POSE.heading(), AutoState.PATH2);
                 break;
 
             case PATH2:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[1]);
-                    autoState = AutoState.PATH3;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(1, TARGET_POSE.heading(), AutoState.PATH3);
                 }
                 break;
 
             case PATH3:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[2]);
-                    autoState = AutoState.PATH4;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(2, FOURTH_POSE.heading(), AutoState.PATH4);
                 }
                 break;
 
             case PATH4:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[3]);
-                    autoState = AutoState.PATH5;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(3, FIFTH_POSE.heading(), AutoState.PATH5);
                 }
                 break;
 
             case PATH5:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[4]);
-                    autoState = AutoState.PATH6;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(4, SIXTH_POSE.heading(), AutoState.PATH6);
                 }
                 break;
 
             case PATH6:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[5]);
-                    autoState = AutoState.PATH7;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(5, SEVENTH_POSE.heading(), AutoState.PATH7);
                 }
                 break;
 
             case PATH7:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[6]);
-                    autoState = AutoState.PATH8;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(6, EIGHTH_POSE.heading(), AutoState.PATH8);
                 }
                 break;
 
             case PATH8:
-                if (!follower.isBusy()) {
-                    follower.follow(paths[7]);
-                    autoState = AutoState.PATH9;
+                if (isCurrentStepDone()) {
+                    runPathOrTurn(7, NINTH_POSE.heading(), AutoState.PATH9);
                 }
                 break;
 
             case PATH9:
-                if (!follower.isBusy()) {
+                if (isCurrentStepDone()) {
+                    activeStepIsTurn = false;
                     autoState = AutoState.COMPLETE;
                 }
                 break;
