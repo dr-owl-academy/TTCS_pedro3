@@ -10,47 +10,39 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "TeleopCode blue")
 public class TeleopCode_blue extends OpMode {
 
-    // STARTING POSITION
     private static final double START_X = 128;
-    private static final double START_Y = 47.484;
+    private static final double START_Y = 34;
     private static final double START_HEADING = -90;
 
     private Follower follower;
 
-    // MOTORS
     private DcMotor intake;
     private DcMotorEx transfer;
     private DcMotorEx pollenShooter;
     private DcMotorEx nectarShooter;
 
-    // SERVOS
     private Servo leftFlower;
     private Servo rightFlower;
     private Servo pollenHood;
     private Servo nectarHood;
 
-    // FLOWER POSITIONS
-    private static final double FLOWER_UP_LEFT = 0.5511;
-    private static final double FLOWER_UP_RIGHT = 0.45;
+    private static final double LEFT_FLOWER_START = 0.0017;
+    private static final double RIGHT_FLOWER_START = 1.0;
 
-    private static final double FLOWER_DOWN_LEFT = 0.6017;
-    private static final double FLOWER_DOWN_RIGHT = 0.4;
-
-    // HOOD POSITIONS
     private static final double POLLEN_HOOD_UP = 1.0;
     private static final double NECTAR_HOOD_UP = 1.0;
 
-    // SHOOTER SPEEDS
     private double pollenSpeed = 0;
     private double nectarSpeed = 0;
 
-    // BUTTON STATES
     private boolean lastA = false;
     private boolean lastRT = false;
     private boolean lastLT = false;
@@ -63,7 +55,6 @@ public class TeleopCode_blue extends OpMode {
     @Override
     public void init() {
 
-        // PEDRO PATHING 3
         follower = Constants.createFollower(hardwareMap);
 
         follower.setPose(new Pose(
@@ -72,26 +63,23 @@ public class TeleopCode_blue extends OpMode {
                 Math.toRadians(START_HEADING)
         ));
 
-        // MOTORS
         intake = hardwareMap.get(DcMotor.class, "intake");
         transfer = hardwareMap.get(DcMotorEx.class, "transfer");
 
         pollenShooter = hardwareMap.get(DcMotorEx.class, "pollenShooter");
         nectarShooter = hardwareMap.get(DcMotorEx.class, "nectarShooter");
 
-        // SERVOS
         leftFlower = hardwareMap.get(Servo.class, "leftFlower");
         rightFlower = hardwareMap.get(Servo.class, "rightFlower");
+
+        leftFlower.setDirection(Servo.Direction.FORWARD);
+        rightFlower.setDirection(Servo.Direction.REVERSE);
 
         pollenHood = hardwareMap.get(Servo.class, "pollenHood");
         nectarHood = hardwareMap.get(Servo.class, "nectarHood");
 
-        // SHOOTER MODES
         pollenShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-
-        // INITIAL SERVO POSITIONS
-        setFlowerUp();
 
         pollenHood.setPosition(POLLEN_HOOD_UP);
         nectarHood.setPosition(NECTAR_HOOD_UP);
@@ -101,68 +89,47 @@ public class TeleopCode_blue extends OpMode {
     }
 
     @Override
+    public void start() {
+        leftFlower.setPosition(LEFT_FLOWER_START);
+        rightFlower.setPosition(RIGHT_FLOWER_START);
+    }
+
+    @Override
     public void loop() {
 
-        // =====================================
         // GAMEPAD 2 - AUTO AIM
-        // =====================================
-
         YajatAutoAimer_Blue.updateControls(gamepad2);
 
         double turn;
 
         if (gamepad2.x || gamepad2.y) {
-
-            // AUTO AIM WHILE X OR Y IS HELD
             turn = YajatAutoAimer_Blue.autoAim(follower.pose());
-
         } else {
-
-            // MANUAL TURNING
             turn = gamepad1.right_stick_x;
         }
 
-        // MOVEMENT REMAINS AVAILABLE DURING AUTO AIM
+        // ROBOT MOVEMENT
         follower.manual(
                 -gamepad1.left_stick_y,
                 gamepad1.left_stick_x,
                 turn
         );
 
-        // UPDATE PEDRO
         follower.update();
 
-        // =====================================
         // GAMEPAD 1 - INTAKE
-        // =====================================
-
         if (gamepad1.x) {
             intake.setPower(0);
-        }
-        else if (gamepad1.left_trigger > 0.1) {
+        } else if (gamepad1.left_trigger > 0.1) {
             intake.setPower(-gamepad1.left_trigger);
-        }
-        else {
+        } else {
             intake.setPower(1.0);
         }
 
-        // =====================================
-        // GAMEPAD 1 - FLOWER INTAKE
-        // =====================================
+        // GAMEPAD 1 - FLOWER SERVOS
+        updateFlowerServos();
 
-        if (gamepad1.dpad_up) {
-            setFlowerUp();
-        }
-
-        if (gamepad1.dpad_down) {
-            setFlowerDown();
-        }
-
-        // =====================================
         // GAMEPAD 2 - SHOOTERS
-        // =====================================
-
-        // A: STOP BOTH SHOOTERS
         if (gamepad2.a && !lastA) {
             pollenShooter.setVelocity(0);
             nectarShooter.setVelocity(0);
@@ -170,41 +137,30 @@ public class TeleopCode_blue extends OpMode {
 
         lastA = gamepad2.a;
 
-        // RT: START POLLEN SHOOTER
         if (gamepad2.right_trigger > 0.1 && !lastRT) {
             pollenShooter.setVelocity(pollenSpeed);
         }
 
         lastRT = gamepad2.right_trigger > 0.1;
 
-        // LT: START NECTAR SHOOTER
         if (gamepad2.left_trigger > 0.1 && !lastLT) {
             nectarShooter.setVelocity(nectarSpeed);
         }
 
         lastLT = gamepad2.left_trigger > 0.1;
 
-        // =====================================
         // GAMEPAD 2 - TRANSFER
-        // =====================================
-
         if (gamepad2.b) {
             transfer.setPower(0);
-        }
-        else if (gamepad2.right_bumper) {
+        } else if (gamepad2.right_bumper) {
             transfer.setPower(1.0);
-        }
-        else if (gamepad2.left_bumper) {
+        } else if (gamepad2.left_bumper) {
             transfer.setPower(-1.0);
-        }
-        else {
+        } else {
             transfer.setPower(0);
         }
 
-        // =====================================
         // GAMEPAD 2 - NECTAR HOOD
-        // =====================================
-
         if (gamepad2.dpad_right && !lastDpadRight) {
             nectarHood.setPosition(
                     Math.min(1.0, nectarHood.getPosition() + 0.017)
@@ -220,10 +176,7 @@ public class TeleopCode_blue extends OpMode {
         lastDpadRight = gamepad2.dpad_right;
         lastDpadLeft = gamepad2.dpad_left;
 
-        // =====================================
         // GAMEPAD 2 - POLLEN HOOD
-        // =====================================
-
         if (gamepad2.dpad_up && !lastDpadUp) {
             pollenHood.setPosition(
                     Math.min(1.0, pollenHood.getPosition() + 0.017)
@@ -239,17 +192,11 @@ public class TeleopCode_blue extends OpMode {
         lastDpadUp = gamepad2.dpad_up;
         lastDpadDown = gamepad2.dpad_down;
 
-        // =====================================
         // GAMEPAD 2 - SHOOTER SPEED
-        // =====================================
-
         nectarSpeed += -gamepad2.left_stick_y * 2.0;
         pollenSpeed += -gamepad2.right_stick_y * 2.0;
 
-        // =====================================
-        // GAMEPAD 2 - STOP FLYWHEELS
-        // =====================================
-
+        // STOP FLYWHEELS
         if (gamepad2.left_stick_button &&
                 gamepad2.right_stick_button) {
 
@@ -257,14 +204,10 @@ public class TeleopCode_blue extends OpMode {
             nectarShooter.setVelocity(0);
         }
 
-        // =====================================
         // TELEMETRY
-        // =====================================
-
         Pose robotPose = follower.pose();
 
         telemetry.addData("Team", "BLUE");
-
         telemetry.addData("X", robotPose.x());
         telemetry.addData("Y", robotPose.y());
 
@@ -288,24 +231,36 @@ public class TeleopCode_blue extends OpMode {
                 YajatAutoAimer_Blue.getLastTurnPower()
         );
 
+        telemetry.addData("Auto Aim Active", gamepad2.x || gamepad2.y);
+
+        telemetry.addData("Left Flower", leftFlower.getPosition());
+        telemetry.addData("Right Flower", rightFlower.getPosition());
+
         telemetry.addData("Pollen Speed", pollenSpeed);
         telemetry.addData("Nectar Speed", nectarSpeed);
-
-        telemetry.addData(
-                "Auto Aim Active",
-                gamepad2.x || gamepad2.y
-        );
 
         telemetry.update();
     }
 
-    private void setFlowerUp() {
-        leftFlower.setPosition(FLOWER_UP_LEFT);
-        rightFlower.setPosition(FLOWER_UP_RIGHT);
-    }
+    private void updateFlowerServos() {
 
-    private void setFlowerDown() {
-        leftFlower.setPosition(FLOWER_DOWN_LEFT);
-        rightFlower.setPosition(FLOWER_DOWN_RIGHT);
+        int flowerStep =
+                (gamepad1.rightBumperWasPressed() ? 1 : 0)
+                        - (gamepad1.leftBumperWasPressed() ? 1 : 0);
+
+        if (flowerStep != 0) {
+
+            double right = rightFlower.getPosition();
+            double left = leftFlower.getPosition();
+
+            double delta = Range.clip(
+                    0.01 * flowerStep,
+                    Math.max(-right, left - 1),
+                    Math.min(1 - right, left)
+            );
+
+            rightFlower.setPosition(right + delta);
+            leftFlower.setPosition(left - delta);
+        }
     }
 }
