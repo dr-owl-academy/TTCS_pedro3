@@ -45,10 +45,10 @@ public class MinimumAutonBlueLower extends OpMode {
     // =========================================
 
     private static final Pose START_POSE =
-            new Pose(130, 9, Math.toRadians(90));
+            new Pose(128, 9, Math.toRadians(90));
 
     private static final Pose DRIVE_START_POSE =
-            new Pose(130, 34, Math.toRadians(90));
+            new Pose(128, 34, Math.toRadians(90));
 
     @Override
     public void init() {
