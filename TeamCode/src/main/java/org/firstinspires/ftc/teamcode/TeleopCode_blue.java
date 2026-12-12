@@ -1,3 +1,4 @@
+
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
@@ -24,8 +25,9 @@ public class TeleopCode_blue extends LinearOpMode {
     private static final double FLOWERS_UP = 0.0;
     private static final double FLOWERS_DOWN = 0.6;
 
-    private static final double POLLEN_VELOCITY = 1960;
-    private static final double NECTAR_VELOCITY = 1780;
+    // Shooter target speeds in ticks per second
+    private static final double POLLEN_TPS = 1960;
+    private static final double NECTAR_TPS = 1780;
 
     private static final double POLLEN_HOOD_PRESET = 0.9950;
     private static final double NECTAR_HOOD_PRESET = 0.9972;
@@ -51,6 +53,10 @@ public class TeleopCode_blue extends LinearOpMode {
     private boolean pollenRunning = false;
     private boolean nectarRunning = false;
 
+    // Target shooter speeds in TPS
+    private double pollenTargetTPS = 0;
+    private double nectarTargetTPS = 0;
+
     private boolean lastHoodUp = false;
     private boolean lastHoodDown = false;
     private boolean lastPollenTrigger = false;
@@ -61,6 +67,7 @@ public class TeleopCode_blue extends LinearOpMode {
 
         // PedroPathing setup
         follower = Constants.createFollower(hardwareMap);
+
         follower.setPose(new Pose(
                 START_X,
                 START_Y,
@@ -124,6 +131,7 @@ public class TeleopCode_blue extends LinearOpMode {
             // =========================================
 
             Pose robotPose = follower.pose();
+
             double turnPower = -gamepad1.right_stick_x;
 
             // =========================================
@@ -229,35 +237,52 @@ public class TeleopCode_blue extends LinearOpMode {
 
                 pollenRunning = false;
                 nectarRunning = false;
-
-                pollenShooter.setVelocity(0);
-                nectarShooter.setVelocity(0);
             }
 
-            // Adjust pollen speed with right joystick Y
+            // =========================================
+            // GAMEPAD 2: POLLEN SHOOTER
+            // Right joystick Y adjusts target TPS
+            // =========================================
+
             if (pollenRunning) {
 
-                double pollenTarget =
-                        POLLEN_VELOCITY
+                pollenTargetTPS =
+                        POLLEN_TPS
                                 + (-gamepad2.right_stick_y
                                 * FLYWHEEL_ADJUSTMENT);
 
-                pollenShooter.setVelocity(
-                        Math.max(0, pollenTarget)
-                );
+                pollenTargetTPS =
+                        Math.max(0, pollenTargetTPS);
+
+                pollenShooter.setVelocity(pollenTargetTPS);
+
+            } else {
+
+                pollenTargetTPS = 0;
+                pollenShooter.setVelocity(0);
             }
 
-            // Adjust nectar speed with left joystick Y
+            // =========================================
+            // GAMEPAD 2: NECTAR SHOOTER
+            // Left joystick Y adjusts target TPS
+            // =========================================
+
             if (nectarRunning) {
 
-                double nectarTarget =
-                        NECTAR_VELOCITY
+                nectarTargetTPS =
+                        NECTAR_TPS
                                 + (-gamepad2.left_stick_y
                                 * FLYWHEEL_ADJUSTMENT);
 
-                nectarShooter.setVelocity(
-                        Math.max(0, nectarTarget)
-                );
+                nectarTargetTPS =
+                        Math.max(0, nectarTargetTPS);
+
+                nectarShooter.setVelocity(nectarTargetTPS);
+
+            } else {
+
+                nectarTargetTPS = 0;
+                nectarShooter.setVelocity(0);
             }
 
             // =========================================
@@ -362,18 +387,30 @@ public class TeleopCode_blue extends LinearOpMode {
                     YajatAutoAimer_Blue.getLastTurnPower()
             );
 
-            telemetry.addData("Pollen Running", pollenRunning);
-            telemetry.addData("Nectar Running", nectarRunning);
+            // Pollen shooter TPS
+            telemetry.addData(
+                    "Pollen Target TPS",
+                    pollenTargetTPS
+            );
 
             telemetry.addData(
-                    "Pollen Velocity",
+                    "Pollen Actual TPS",
                     pollenShooter.getVelocity()
             );
 
+            // Nectar shooter TPS
             telemetry.addData(
-                    "Nectar Velocity",
+                    "Nectar Target TPS",
+                    nectarTargetTPS
+            );
+
+            telemetry.addData(
+                    "Nectar Actual TPS",
                     nectarShooter.getVelocity()
             );
+
+            telemetry.addData("Pollen Running", pollenRunning);
+            telemetry.addData("Nectar Running", nectarRunning);
 
             telemetry.addData(
                     "Pollen Hood",
