@@ -97,8 +97,8 @@ public class TeleopCode_blue extends OpMode {
         // ROBOT MOVEMENT
         follower.manual(
                 -gamepad1.left_stick_y,
-                gamepad1.left_stick_x,
-                turn
+                -gamepad1.left_stick_x,
+                -turn
         );
 
         follower.update();
