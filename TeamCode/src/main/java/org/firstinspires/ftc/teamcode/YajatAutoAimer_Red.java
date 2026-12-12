@@ -54,18 +54,12 @@ public class YajatAutoAimer_Red {
 
     public static void updateControls(Gamepad gamepad2) {
 
-        // X = Near Hive
-        if (gamepad2.x && !lastX) {
+        if (gamepad2.x) {
             selectedHive = HiveSide.NEAR;
         }
-
-        // Y = Far Hive
-        if (gamepad2.y && !lastY) {
+        else if (gamepad2.y) {
             selectedHive = HiveSide.FAR;
         }
-
-        lastX = gamepad2.x;
-        lastY = gamepad2.y;
     }
 
     // =========================================
