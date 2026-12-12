@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
@@ -10,8 +9,6 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.Servo;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
@@ -34,18 +31,9 @@ public class TeleopCode_blue extends OpMode {
     private Servo pollenHood;
     private Servo nectarHood;
 
-    private static final double LEFT_FLOWER_START = 0.0017;
-    private static final double RIGHT_FLOWER_START = 1.0;
-
-    private static final double POLLEN_HOOD_UP = 1.0;
-    private static final double NECTAR_HOOD_UP = 1.0;
-
-    private double pollenSpeed = 0;
-    private double nectarSpeed = 0;
-
     private boolean lastA = false;
-    private boolean lastRT = false;
-    private boolean lastLT = false;
+    private boolean lastX = false;
+    private boolean lastY = false;
 
     private boolean lastDpadUp = false;
     private boolean lastDpadDown = false;
@@ -81,17 +69,15 @@ public class TeleopCode_blue extends OpMode {
         pollenShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
-        pollenHood.setPosition(POLLEN_HOOD_UP);
-        nectarHood.setPosition(NECTAR_HOOD_UP);
+        // FLOWERS START UP
+        leftFlower.setPosition(0.0);
+        rightFlower.setPosition(0.0);
+
+        pollenHood.setPosition(1.0);
+        nectarHood.setPosition(1.0);
 
         telemetry.addLine("BLUE TELEOP INITIALIZED");
         telemetry.update();
-    }
-
-    @Override
-    public void start() {
-        leftFlower.setPosition(LEFT_FLOWER_START);
-        rightFlower.setPosition(RIGHT_FLOWER_START);
     }
 
     @Override
@@ -118,36 +104,51 @@ public class TeleopCode_blue extends OpMode {
         follower.update();
 
         // GAMEPAD 1 - INTAKE
-        if (gamepad1.x) {
-            intake.setPower(0);
+        if (gamepad1.right_trigger > 0.1) {
+            intake.setPower(0.65);
         } else if (gamepad1.left_trigger > 0.1) {
-            intake.setPower(-gamepad1.left_trigger);
+            intake.setPower(-0.65);
         } else {
-            intake.setPower(1.0);
+            intake.setPower(0);
         }
 
-        // GAMEPAD 1 - FLOWER SERVOS
-        updateFlowerServos();
+        // GAMEPAD 1 - FLOWERS
+        if (gamepad1.rightBumperWasPressed()) {
+            leftFlower.setPosition(0.0);
+            rightFlower.setPosition(0.0);
+        }
 
-        // GAMEPAD 2 - SHOOTERS
+        if (gamepad1.leftBumperWasPressed()) {
+            leftFlower.setPosition(0.6);
+            rightFlower.setPosition(0.6);
+        }
+
+        // GAMEPAD 1 - POLLEN PRESET (Y)
+        if (gamepad1.y && !lastY) {
+            pollenShooter.setVelocityPIDFCoefficients(
+                    4.5, 0, 0, 12.6
+            );
+            pollenHood.setPosition(0.9950);
+            pollenShooter.setVelocity(1960);
+        }
+        lastY = gamepad1.y;
+
+        // GAMEPAD 1 - NECTAR PRESET (X)
+        if (gamepad1.x && !lastX) {
+            nectarShooter.setVelocityPIDFCoefficients(
+                    5.1, 0, 0, 12.27
+            );
+            nectarHood.setPosition(0.9972);
+            nectarShooter.setVelocity(1780);
+        }
+        lastX = gamepad1.x;
+
+        // GAMEPAD 2 - STOP BOTH SHOOTERS
         if (gamepad2.a && !lastA) {
             pollenShooter.setVelocity(0);
             nectarShooter.setVelocity(0);
         }
-
         lastA = gamepad2.a;
-
-        if (gamepad2.right_trigger > 0.1 && !lastRT) {
-            pollenShooter.setVelocity(pollenSpeed);
-        }
-
-        lastRT = gamepad2.right_trigger > 0.1;
-
-        if (gamepad2.left_trigger > 0.1 && !lastLT) {
-            nectarShooter.setVelocity(nectarSpeed);
-        }
-
-        lastLT = gamepad2.left_trigger > 0.1;
 
         // GAMEPAD 2 - TRANSFER
         if (gamepad2.b) {
@@ -192,75 +193,33 @@ public class TeleopCode_blue extends OpMode {
         lastDpadUp = gamepad2.dpad_up;
         lastDpadDown = gamepad2.dpad_down;
 
-        // GAMEPAD 2 - SHOOTER SPEED
-        nectarSpeed += -gamepad2.left_stick_y * 2.0;
-        pollenSpeed += -gamepad2.right_stick_y * 2.0;
-
-        // STOP FLYWHEELS
-        if (gamepad2.left_stick_button &&
-                gamepad2.right_stick_button) {
-
-            pollenShooter.setVelocity(0);
-            nectarShooter.setVelocity(0);
-        }
-
         // TELEMETRY
         Pose robotPose = follower.pose();
 
         telemetry.addData("Team", "BLUE");
         telemetry.addData("X", robotPose.x());
         telemetry.addData("Y", robotPose.y());
+        telemetry.addData("Heading",
+                Math.toDegrees(robotPose.heading()));
 
-        telemetry.addData(
-                "Heading",
-                Math.toDegrees(robotPose.heading())
-        );
+        telemetry.addData("Selected Hive",
+                YajatAutoAimer_Blue.getSelectedHiveName());
 
-        telemetry.addData(
-                "Selected Hive",
-                YajatAutoAimer_Blue.getSelectedHiveName()
-        );
+        telemetry.addData("Aim Error",
+                YajatAutoAimer_Blue.getLastCommandedAngle());
 
-        telemetry.addData(
-                "Aim Error",
-                YajatAutoAimer_Blue.getLastCommandedAngle()
-        );
+        telemetry.addData("Turn Power",
+                YajatAutoAimer_Blue.getLastTurnPower());
 
-        telemetry.addData(
-                "Turn Power",
-                YajatAutoAimer_Blue.getLastTurnPower()
-        );
-
-        telemetry.addData("Auto Aim Active", gamepad2.x || gamepad2.y);
+        telemetry.addData("Auto Aim Active",
+                gamepad2.x || gamepad2.y);
 
         telemetry.addData("Left Flower", leftFlower.getPosition());
         telemetry.addData("Right Flower", rightFlower.getPosition());
 
-        telemetry.addData("Pollen Speed", pollenSpeed);
-        telemetry.addData("Nectar Speed", nectarSpeed);
+        telemetry.addData("Pollen Velocity", pollenShooter.getVelocity());
+        telemetry.addData("Nectar Velocity", nectarShooter.getVelocity());
 
         telemetry.update();
-    }
-
-    private void updateFlowerServos() {
-
-        int flowerStep =
-                (gamepad1.rightBumperWasPressed() ? 1 : 0)
-                        - (gamepad1.leftBumperWasPressed() ? 1 : 0);
-
-        if (flowerStep != 0) {
-
-            double right = rightFlower.getPosition();
-            double left = leftFlower.getPosition();
-
-            double delta = Range.clip(
-                    0.01 * flowerStep,
-                    Math.max(-right, left - 1),
-                    Math.min(1 - right, left)
-            );
-
-            rightFlower.setPosition(right + delta);
-            leftFlower.setPosition(left - delta);
-        }
     }
 }
