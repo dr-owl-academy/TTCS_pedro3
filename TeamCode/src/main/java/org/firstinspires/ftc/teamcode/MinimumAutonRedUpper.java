@@ -45,10 +45,10 @@ public class MinimumAutonRedUpper extends OpMode {
     // =========================================
 
     private static final Pose START_POSE =
-            new Pose(14, 105, Math.toRadians(90));
+            new Pose(14, 105, Math.toRadians(-90));
 
     private static final Pose DRIVE_START_POSE =
-            new Pose(14, 132, Math.toRadians(90));
+            new Pose(14, 132, Math.toRadians(-90));
 
     @Override
     public void init() {
