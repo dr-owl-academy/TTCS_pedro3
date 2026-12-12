@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.bylazar.telemetry.PanelsTelemetry;
+import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -7,7 +9,6 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
@@ -17,16 +18,17 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 /*
  * GAMEPAD 1
  * Left stick: drive and strafe. Right stick X: turn.
- * RT / LT: increase / decrease intake power by 0.1 per press. X: stop intake.
+ * Tap RT: intake at +0.65. Tap LT: reverse intake at -0.65. X: stop intake.
  * RB / LB: move right flower +0.01 / -0.01; left flower moves oppositely.
- * A / B: select pollen / nectar shooter for gain tuning.
- * D-pad left / right: select P / F. D-pad up / down: increase / decrease gain.
+ * A and B: unused.
+ * D-pad left / right: select pollen P / F. D-pad up / down: increase / decrease that gain.
  * Y: cycle gain step (starts at 0.1, then 1.0, then 0.01). I and D stay at zero.
  *
  * GAMEPAD 2
- * Right / left stick up or down: adjust pollen / nectar target by 100 ticks/sec
- * per deflection. Return the stick to center before the next step.
- * RT / LT: start pollen / nectar shooter. A: stop both shooters.
+ * Right stick up/down: trim running pollen target by +/-10 ticks/sec per deflection.
+ * Left stick up/down: adjust nectar target by +/-10 ticks/sec per deflection.
+ * RT: start pollen at 1850 ticks/sec and clear trim. Track distance changes from there.
+ * LT: start nectar at its target speed (initially 1680 ticks/sec). A: stop both shooters.
  * RB / LB: run transfer forward / reverse at full power. B: stop transfer.
  * Y / X: increase / decrease turret position by 0.0014 per press.
  * D-pad up / down: increase / decrease pollen hood position by 0.017.
@@ -35,45 +37,63 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 @TeleOp(name = "Traffic Cones Tuning", group = "Traffic Cones")
 public class TrafficConesTuning extends OpMode {
     private static final double TURRET_START = 0.50;
-    private static final double POLLEN_HOOD_START = 0.50, NECTAR_HOOD_START = 0.50;
-    private static final double LEFT_FLOWER_START = 0.50, RIGHT_FLOWER_START = 0.50;
+    private static final double POLLEN_HOOD_START = 0.9133, NECTAR_HOOD_START = 0.9311;
+    private static final double LEFT_FLOWER_START = 0.0017, RIGHT_FLOWER_START = 1;
     private static final double TRIGGER_THRESHOLD = 0.25, STICK_THRESHOLD = 0.60;
 
+    private static final double HIVE_X_IN = 84.0;
+    private static final double HIVE_Y_IN = 60.0;
+
+    private static final int POLLEN_START_VELOCITY = 1850; // ticks/sec
+    private double pollenCurveAtStart;
+    private boolean pollenOn;
+    private int pollenTrim;
+    private double hiveDistanceIn, distanceTarget, pollenCommand;
+
     private Follower follower;
+    private TelemetryManager panels;
     private DcMotor intake, transfer;
     private DcMotorEx pollenShooter, nectarShooter;
     private Servo leftFlower, rightFlower, turret, pollenHood, nectarHood;
 
-    private final Gamepad driver = new Gamepad(), lastDriver = new Gamepad();
-    private final Gamepad operator = new Gamepad(), lastOperator = new Gamepad();
+    // Previous analog readings for one action per trigger pull or stick deflection.
+    private float lastIntakeForward, lastIntakeReverse;
+    private float lastPollenTrigger, lastNectarTrigger;
+    private float lastPollenStick, lastNectarStick;
 
+    private static final double POLLEN_START_P = 2.5;
+    private static final double POLLEN_START_F = 13.67;
+    private static final double NECTAR_P = 5.1;
+    private static final double NECTAR_F = 12.27;
     private static final double[] GAIN_STEPS = {0.01, 0.1, 1.0};
     private int gainStepIndex = 1;
-    private boolean tunePollen = true, tuneF = true;
-    private PIDFCoefficients pollenGains, nectarGains;
+    private boolean tuneF = true;
+    private PIDFCoefficients pollenGains;
 
-    private int intakeTenths;
-    private int pollenTarget = 1700, nectarTarget = 1700; // ticks/sec
-    private boolean pollenOn, nectarOn;
+    private static final double INTAKE_POWER = 0.65;
+    private int nectarTarget = 1680; // ticks/sec
+    private boolean nectarOn;
 
     @Override
     public void init() {
+        panels = PanelsTelemetry.INSTANCE.getTelemetry();
         follower = Constants.createFollower(hardwareMap);
         follower.setPose(new Pose(9, 9, Math.toRadians(90)));
 
         intake = hardwareMap.get(DcMotor.class, "intake");
         transfer = hardwareMap.get(DcMotor.class, "transfer");
         intake.setDirection(DcMotorSimple.Direction.FORWARD);
-        transfer.setDirection(DcMotorSimple.Direction.FORWARD);
+        transfer.setDirection(DcMotorSimple.Direction.REVERSE);
         intake.setPower(0);
         transfer.setPower(0);
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         transfer.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        pollenShooter = initShooter("pollenShooter");
-        nectarShooter = initShooter("nectarShooter");
-        pollenGains = initGains(pollenShooter);
-        nectarGains = initGains(nectarShooter);
+        pollenShooter = initShooter("pollenShooter", DcMotorSimple.Direction.REVERSE);
+        nectarShooter = initShooter("nectarShooter", DcMotorSimple.Direction.REVERSE);
+        setPollenGains(POLLEN_START_P, POLLEN_START_F);
+        nectarShooter.setVelocityPIDFCoefficients(NECTAR_P, 0, 0, NECTAR_F);
+
         leftFlower = initServo("leftFlower", Servo.Direction.FORWARD);
         rightFlower = initServo("rightFlower", Servo.Direction.REVERSE);
         turret = initServo("turret", Servo.Direction.REVERSE);
@@ -84,23 +104,18 @@ public class TrafficConesTuning extends OpMode {
         telemetry.update();
     }
 
-    private DcMotorEx initShooter(String name) {
+    private DcMotorEx initShooter(String name, DcMotorSimple.Direction direction) {
         DcMotorEx motor = hardwareMap.get(DcMotorEx.class, name);
-        motor.setDirection(DcMotorSimple.Direction.FORWARD);
+        motor.setDirection(direction);
         motor.setPower(0);
         motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         motor.setVelocity(0);
         return motor;
     }
 
-    private PIDFCoefficients initGains(DcMotorEx motor) {
-        PIDFCoefficients gains = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
-        return applyGains(motor, gains.p, gains.f);
-    }
-
-    private PIDFCoefficients applyGains(DcMotorEx motor, double p, double f) {
-        motor.setVelocityPIDFCoefficients(p, 0, 0, f);
-        return motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+    private void setPollenGains(double p, double f) {
+        pollenShooter.setVelocityPIDFCoefficients(p, 0, 0, f);
+        pollenGains = pollenShooter.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
     }
 
     private Servo initServo(String name, Servo.Direction direction) {
@@ -116,108 +131,139 @@ public class TrafficConesTuning extends OpMode {
         nectarHood.setPosition(NECTAR_HOOD_START);
         leftFlower.setPosition(LEFT_FLOWER_START);
         rightFlower.setPosition(RIGHT_FLOWER_START);
-        driver.copy(gamepad1);
-        operator.copy(gamepad2);
+
+        gamepad1.resetEdgeDetection();
+        gamepad2.resetEdgeDetection();
+        lastIntakeForward = gamepad1.right_trigger;
+        lastIntakeReverse = gamepad1.left_trigger;
+        lastPollenTrigger = gamepad2.right_trigger;
+        lastNectarTrigger = gamepad2.left_trigger;
+        lastPollenStick = gamepad2.right_stick_y;
+        lastNectarStick = gamepad2.left_stick_y;
     }
 
     @Override
     public void loop() {
-        lastDriver.copy(driver);
-        lastOperator.copy(operator);
-        driver.copy(gamepad1);
-        operator.copy(gamepad2);
-
         // Robot-centric: stick up drives forward, stick right strafes or turns right.
-        follower.manual(-driver.left_stick_y, -driver.left_stick_x, -driver.right_stick_x);
+        follower.manual(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x);
         follower.update();
 
+        Pose pose = follower.pose();
         updateIntake();
         updateTransfer();
-        updateGains();
-        updateShooters();
+        updatePollenGains();
+        updateShooters(pose);
         updateServos();
-        showTelemetry();
+        showTelemetry(pose);
     }
 
-    private static int pressed(boolean now, boolean before) {
-        return now && !before ? 1 : 0;
+    private static int step(boolean increase, boolean decrease) {
+        return (increase ? 1 : 0) - (decrease ? 1 : 0);
     }
 
-    private static int triggerPress(double now, double before) {
-        return pressed(now > TRIGGER_THRESHOLD, before > TRIGGER_THRESHOLD);
+    private static boolean triggerTapped(float now, float previous) {
+        return now > TRIGGER_THRESHOLD && previous <= TRIGGER_THRESHOLD;
     }
 
-    private static int stickStep(double y, double previousY) {
-        // FTC stick Y is negative when pushed up.
-        return pressed(y < -STICK_THRESHOLD, previousY < -STICK_THRESHOLD)
-                - pressed(y > STICK_THRESHOLD, previousY > STICK_THRESHOLD);
+    private static int stickStep(float y, float previousY) {
+        return step(y < -STICK_THRESHOLD && previousY >= -STICK_THRESHOLD,
+                y > STICK_THRESHOLD && previousY <= STICK_THRESHOLD);
     }
 
     private void updateIntake() {
-        int change = triggerPress(driver.right_trigger, lastDriver.right_trigger)
-                - triggerPress(driver.left_trigger, lastDriver.left_trigger);
-        intakeTenths = driver.x ? 0 : Range.clip(intakeTenths + change, -10, 10);
-        intake.setPower(intakeTenths / 10.0);
+        float forward = gamepad1.right_trigger;
+        float reverse = gamepad1.left_trigger;
+        if (gamepad1.x) {
+            intake.setPower(0);
+        } else if (triggerTapped(forward, lastIntakeForward)) {
+            intake.setPower(INTAKE_POWER);
+        } else if (triggerTapped(reverse, lastIntakeReverse)) {
+            intake.setPower(-INTAKE_POWER);
+        }
+        lastIntakeForward = forward;
+        lastIntakeReverse = reverse;
     }
 
     private void updateTransfer() {
-        if (operator.b) {
+        boolean forward = gamepad2.rightBumperWasPressed();
+        boolean reverse = gamepad2.leftBumperWasPressed();
+        if (gamepad2.b) {
             transfer.setPower(0);
-        } else if (pressed(operator.right_bumper, lastOperator.right_bumper) == 1) {
+        } else if (forward) {
             transfer.setPower(1);
-        } else if (pressed(operator.left_bumper, lastOperator.left_bumper) == 1) {
+        } else if (reverse) {
             transfer.setPower(-1);
         }
     }
 
-    private void updateGains() {
-        if (driver.a) tunePollen = true;
-        if (driver.b) tunePollen = false;
-        if (driver.dpad_left) tuneF = false;
-        if (driver.dpad_right) tuneF = true;
-        if (pressed(driver.y, lastDriver.y) == 1) {
+    private void updatePollenGains() {
+        if (gamepad1.dpad_left) tuneF = false;
+        if (gamepad1.dpad_right) tuneF = true;
+        if (gamepad1.yWasPressed()) {
             gainStepIndex = (gainStepIndex + 1) % GAIN_STEPS.length;
         }
 
-        int direction = pressed(driver.dpad_up, lastDriver.dpad_up)
-                - pressed(driver.dpad_down, lastDriver.dpad_down);
+        int direction = step(gamepad1.dpadUpWasPressed(), gamepad1.dpadDownWasPressed());
         if (direction == 0) return;
 
-        PIDFCoefficients gains = tunePollen ? pollenGains : nectarGains;
         double change = direction * GAIN_STEPS[gainStepIndex];
-        double p = tuneF ? gains.p : Math.max(0, gains.p + change);
-        double f = tuneF ? Math.max(0, gains.f + change) : gains.f;
-        if (tunePollen) {
-            pollenGains = applyGains(pollenShooter, p, f);
-        } else {
-            nectarGains = applyGains(nectarShooter, p, f);
-        }
+        double p = tuneF ? pollenGains.p : Math.max(0, pollenGains.p + change);
+        double f = tuneF ? Math.max(0, pollenGains.f + change) : pollenGains.f;
+        setPollenGains(p, f);
     }
 
-    private void updateShooters() {
-        pollenTarget = Math.max(0, pollenTarget + 100 * stickStep(
-                operator.right_stick_y, lastOperator.right_stick_y));
-        nectarTarget = Math.max(0, nectarTarget + 100 * stickStep(
-                operator.left_stick_y, lastOperator.left_stick_y));
+    private static double pollenSpeedForDistance(double inches) {
+        double speed = ((-0.00350856 * inches + 0.842724) * inches
+                - 50.21116) * inches + 2739.13089;
+        return Double.isFinite(speed) ? Math.max(0.0, speed) : 0.0;
+    }
 
-        if (operator.a) {
+    private void updateShooters(Pose pose) {
+        hiveDistanceIn = Math.hypot(HIVE_X_IN - pose.x(), HIVE_Y_IN - pose.y());
+        distanceTarget = pollenSpeedForDistance(hiveDistanceIn);
+
+        float pollenTrigger = gamepad2.right_trigger;
+        float nectarTrigger = gamepad2.left_trigger;
+        float pollenStick = gamepad2.right_stick_y;
+        float nectarStick = gamepad2.left_stick_y;
+        nectarTarget = Math.max(0, nectarTarget + 10 * stickStep(nectarStick, lastNectarStick));
+
+        if (gamepad2.a) {
             pollenOn = false;
             nectarOn = false;
+            pollenTrim = 0;
         } else {
-            if (triggerPress(operator.right_trigger, lastOperator.right_trigger) == 1) {
+            if (triggerTapped(pollenTrigger, lastPollenTrigger)) {
                 pollenOn = true;
+                pollenTrim = 0;
+                pollenCurveAtStart = distanceTarget;
+            } else if (pollenOn) {
+                pollenTrim += 10 * stickStep(pollenStick, lastPollenStick);
             }
-            if (triggerPress(operator.left_trigger, lastOperator.left_trigger) == 1) {
+            if (triggerTapped(nectarTrigger, lastNectarTrigger)) {
                 nectarOn = true;
             }
         }
-        pollenShooter.setVelocity(pollenOn ? pollenTarget : 0);
+
+        lastPollenTrigger = pollenTrigger;
+        lastNectarTrigger = nectarTrigger;
+        lastPollenStick = pollenStick;
+        lastNectarStick = nectarStick;
+
+        if (pollenOn && distanceTarget > 0) {
+            // If RT was pressed outside the curve's valid range, anchor at the first valid reading.
+            if (pollenCurveAtStart == 0.0) pollenCurveAtStart = distanceTarget;
+            double distanceAdjustment = distanceTarget - pollenCurveAtStart;
+            pollenCommand = Math.max(0.0, POLLEN_START_VELOCITY + distanceAdjustment + pollenTrim);
+        } else {
+            pollenCommand = 0.0;
+        }
+        pollenShooter.setVelocity(pollenCommand);
         nectarShooter.setVelocity(nectarOn ? nectarTarget : 0);
     }
 
     private void updateServos() {
-        int flowerStep = pressed(driver.right_bumper, lastDriver.right_bumper)
-                - pressed(driver.left_bumper, lastDriver.left_bumper);
+        int flowerStep = step(gamepad1.rightBumperWasPressed(), gamepad1.leftBumperWasPressed());
         if (flowerStep != 0) {
             double right = rightFlower.getPosition(), left = leftFlower.getPosition();
             // Limit the paired move so both servos travel the same amount.
@@ -227,12 +273,9 @@ public class TrafficConesTuning extends OpMode {
             leftFlower.setPosition(left - delta);
         }
 
-        moveServo(turret, 0.0014 * (pressed(operator.y, lastOperator.y)
-                - pressed(operator.x, lastOperator.x)));
-        moveServo(pollenHood, 0.017 * (pressed(operator.dpad_up, lastOperator.dpad_up)
-                - pressed(operator.dpad_down, lastOperator.dpad_down)));
-        moveServo(nectarHood, 0.017 * (pressed(operator.dpad_right, lastOperator.dpad_right)
-                - pressed(operator.dpad_left, lastOperator.dpad_left)));
+        moveServo(turret, 0.0014 * step(gamepad2.yWasPressed(), gamepad2.xWasPressed()));
+        moveServo(pollenHood, 0.017 * step(gamepad2.dpadUpWasPressed(), gamepad2.dpadDownWasPressed()));
+        moveServo(nectarHood, 0.017 * step(gamepad2.dpadRightWasPressed(), gamepad2.dpadLeftWasPressed()));
     }
 
     private static void moveServo(Servo servo, double delta) {
@@ -241,20 +284,30 @@ public class TrafficConesTuning extends OpMode {
         }
     }
 
-    private void showTelemetry() {
-        Pose pose = follower.pose();
+    private void showTelemetry(Pose pose) {
+        double pollenActual = pollenShooter.getVelocity();
+        double nectarActual = nectarShooter.getVelocity();
+        panels.addData("Pollen actual (ticks/s)", pollenActual);
+        panels.addData("Pollen commanded (ticks/s)", pollenCommand);
+        panels.addData("Nectar actual (ticks/s)", nectarActual);
+        panels.addData("Nectar commanded (ticks/s)", nectarOn ? nectarTarget : 0);
+        panels.update();
+
         telemetry.addData("Pose (X, Y, heading)", "%.2f in, %.2f in, %.1f deg",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         telemetry.addData("intake power", "%.2f", intake.getPower());
         telemetry.addData("transfer power", "%.2f", transfer.getPower());
-        telemetry.addData("pollenShooter (ticks/sec)", "%.0f actual | %d target | %s",
-                pollenShooter.getVelocity(), pollenTarget, pollenOn ? "ON" : "OFF");
+        telemetry.addData("Blue audience hive", "%.2f in | cubic %.0f ticks/sec",
+                hiveDistanceIn, distanceTarget);
+        telemetry.addData("pollenShooter (ticks/sec)", "%s | %.0f actual | %.0f commanded",
+                pollenOn ? "ON" : "OFF", pollenActual, pollenCommand);
+        telemetry.addData("Pollen trim", "%+d ticks/sec", pollenTrim);
         telemetry.addData("nectarShooter (ticks/sec)", "%.0f actual | %d target | %s",
-                nectarShooter.getVelocity(), nectarTarget, nectarOn ? "ON" : "OFF");
-        telemetry.addData("Gamepad 1 tuning", "%s | %s | step %.2f",
-                tunePollen ? "pollen" : "nectar", tuneF ? "F" : "P", GAIN_STEPS[gainStepIndex]);
+                nectarActual, nectarTarget, nectarOn ? "ON" : "OFF");
+        telemetry.addData("Gamepad 1 tuning", "pollen | %s | step %.2f",
+                tuneF ? "F" : "P", GAIN_STEPS[gainStepIndex]);
         telemetry.addData("Pollen gains", "P %.3f | F %.3f | I 0 | D 0", pollenGains.p, pollenGains.f);
-        telemetry.addData("Nectar gains", "P %.3f | F %.3f | I 0 | D 0", nectarGains.p, nectarGains.f);
+        telemetry.addData("Nectar gains (fixed)", "P %.3f | F %.3f | I 0 | D 0", NECTAR_P, NECTAR_F);
         telemetry.addData("pollenHood position", "%.4f", pollenHood.getPosition());
         telemetry.addData("nectarHood position", "%.4f", nectarHood.getPosition());
         telemetry.addData("leftFlower position", "%.4f", leftFlower.getPosition());
