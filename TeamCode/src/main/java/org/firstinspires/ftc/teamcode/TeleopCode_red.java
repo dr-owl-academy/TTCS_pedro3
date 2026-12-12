@@ -64,15 +64,13 @@ public class TeleopCode_red extends OpMode {
     public void init() {
 
         // PEDRO PATHING 3
-        follower = Constants.create(hardwareMap);
+        follower = Constants.createFollower(hardwareMap);
 
         follower.setPose(new Pose(
                 START_X,
                 START_Y,
                 Math.toRadians(START_HEADING)
         ));
-
-        follower.update();
 
         // MOTORS
         intake = hardwareMap.get(DcMotor.class, "intake");
@@ -131,7 +129,7 @@ public class TeleopCode_red extends OpMode {
                 turn
         );
 
-        // UPDATE PEDRO AFTER SENDING DRIVE INPUT
+        // UPDATE PEDRO
         follower.update();
 
         // =====================================
