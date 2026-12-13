@@ -92,7 +92,7 @@ public class SimpleTeleopAutoAimBlue extends OpMode {
 
         // DRIVETRAIN
         follower = Constants.createFollower(hardwareMap);
-        follower.setPose(new Pose(9, 9, Math.toRadians(90)));
+        follower.setPose(new Pose(128, 22, Math.toRadians(90)));
 
         // INTAKE AND TRANSFER
         intake = hardwareMap.get(DcMotor.class, "intake");
