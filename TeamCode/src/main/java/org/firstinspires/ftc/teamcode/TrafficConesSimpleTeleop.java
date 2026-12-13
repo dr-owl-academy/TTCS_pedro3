@@ -1,3 +1,4 @@
+
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
@@ -27,6 +28,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * RB: transfer up at 100% power.
  * LB: transfer down at 100% power.
  * B: stop transfer.
+ *
+ * SHOOTER READY NOTIFICATION
+ * Both controllers rumble when either shooter
+ * reaches its target velocity.
  */
 
 @TeleOp(name = "Traffic Cones Simple TeleOp", group = "Traffic Cones")
@@ -52,6 +57,13 @@ public class TrafficConesSimpleTeleop extends OpMode {
     private static final double NECTAR_P = 5.1;
     private static final double NECTAR_F = 12.27;
 
+    // SHOOTER READY TOLERANCE
+    private static final double READY_PERCENT = 0.03;
+    private static final double MIN_READY_TOLERANCE = 50;
+
+    // RUMBLE DURATION
+    private static final int RUMBLE_DURATION = 500;
+
     private Follower follower;
 
     private DcMotor intake, transfer;
@@ -61,6 +73,10 @@ public class TrafficConesSimpleTeleop extends OpMode {
     private Servo turret, pollenHood, nectarHood;
 
     private int pollenTarget, nectarTarget;
+
+    // Prevent repeated rumbling while already at speed
+    private boolean pollenReadyNotified = false;
+    private boolean nectarReadyNotified = false;
 
     @Override
     public void init() {
@@ -140,6 +156,9 @@ public class TrafficConesSimpleTeleop extends OpMode {
         pollenTarget = 0;
         nectarTarget = 0;
 
+        pollenReadyNotified = false;
+        nectarReadyNotified = false;
+
         // STARTING SERVO POSITIONS
         setFlowers(FLOWER_UP);
 
@@ -216,23 +235,71 @@ public class TrafficConesSimpleTeleop extends OpMode {
             pollenTarget = 0;
             nectarTarget = 0;
 
+            pollenReadyNotified = false;
+            nectarReadyNotified = false;
+
         } else {
 
             // Y starts pollen
             if (startPollen) {
 
                 pollenTarget = POLLEN_SPEED;
+                pollenReadyNotified = false;
             }
 
             // X starts nectar
             if (startNectar) {
 
                 nectarTarget = NECTAR_SPEED;
+                nectarReadyNotified = false;
             }
         }
 
         pollenShooter.setVelocity(pollenTarget);
         nectarShooter.setVelocity(nectarTarget);
+
+        // ==========================================
+        // SHOOTER READY DETECTION
+        // ==========================================
+
+        double pollenActual = pollenShooter.getVelocity();
+        double nectarActual = nectarShooter.getVelocity();
+
+        // Calculate acceptable velocity tolerances
+        double pollenTolerance = Math.max(
+                MIN_READY_TOLERANCE,
+                pollenTarget * READY_PERCENT);
+
+        double nectarTolerance = Math.max(
+                MIN_READY_TOLERANCE,
+                nectarTarget * READY_PERCENT);
+
+        boolean rumbleReady = false;
+
+        // POLLEN READY
+        if (pollenTarget > 0 &&
+                !pollenReadyNotified &&
+                Math.abs(pollenActual - pollenTarget) <= pollenTolerance) {
+
+            pollenReadyNotified = true;
+            rumbleReady = true;
+        }
+
+        // NECTAR READY
+        if (nectarTarget > 0 &&
+                !nectarReadyNotified &&
+                Math.abs(nectarActual - nectarTarget) <= nectarTolerance) {
+
+            nectarReadyNotified = true;
+            rumbleReady = true;
+        }
+
+        // RUMBLE BOTH CONTROLLERS
+        if (rumbleReady) {
+
+            gamepad1.rumble(RUMBLE_DURATION);
+            gamepad2.rumble(RUMBLE_DURATION);
+        }
 
         // ==========================================
         // GAMEPAD 2 - TRANSFER
@@ -260,13 +327,19 @@ public class TrafficConesSimpleTeleop extends OpMode {
 
         telemetry.addData("Pollen (ticks/s)",
                 "%.0f actual | %d target",
-                pollenShooter.getVelocity(),
+                pollenActual,
                 pollenTarget);
 
         telemetry.addData("Nectar (ticks/s)",
                 "%.0f actual | %d target",
-                nectarShooter.getVelocity(),
+                nectarActual,
                 nectarTarget);
+
+        telemetry.addData("Pollen Ready",
+                pollenReadyNotified);
+
+        telemetry.addData("Nectar Ready",
+                nectarReadyNotified);
 
         telemetry.addData("Intake power",
                 "%.2f", intake.getPower());
