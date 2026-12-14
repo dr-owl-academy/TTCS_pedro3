@@ -1,3 +1,4 @@
+
 package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.api.Paths.line;
@@ -7,10 +8,11 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "Minimum Auton Red Side") //for pedro 3
+@Autonomous(name = "Minimum Auton Red Side")
 public class MinimumAutonRedUpper extends OpMode {
 
     private enum AutoState {
@@ -39,13 +41,17 @@ public class MinimumAutonRedUpper extends OpMode {
     private final Path[] paths = new Path[1];
     private AutoState autoState = AutoState.PATH1;
 
+    // 22-second start delay
+    private ElapsedTime delayTimer = new ElapsedTime();
+    private boolean delayStarted = false;
+
     // =========================================
     // ROBOT POSES for FSM
     // Pose format: X, Y, heading in radians
     // =========================================
 
     private static final Pose START_POSE =
-            new Pose(14, 132, Math.toRadians(-90));
+            new Pose(14, 124, Math.toRadians(-90));
 
     private static final Pose DRIVE_START_POSE =
             new Pose(14, 105, Math.toRadians(-90));
@@ -66,6 +72,9 @@ public class MinimumAutonRedUpper extends OpMode {
     @Override
     public void start() {
         autoState = AutoState.PATH1;
+
+        delayTimer.reset();
+        delayStarted = true;
     }
 
     @Override
@@ -77,10 +86,17 @@ public class MinimumAutonRedUpper extends OpMode {
 
         telemetry.addData("X", currentPose.x());
         telemetry.addData("Y", currentPose.y());
-        telemetry.addData("Heading (degrees)", Math.toDegrees(currentPose.heading()));
+        telemetry.addData("Heading (degrees)",
+                Math.toDegrees(currentPose.heading()));
         telemetry.addData("State", autoState);
         telemetry.addData("Follower Mode", follower.mode());
         telemetry.addData("Follower Busy", follower.isBusy());
+
+        if (delayStarted) {
+            telemetry.addData("Starting Delay",
+                    "%.1f seconds remaining",
+                    Math.max(0, 22.0 - delayTimer.seconds()));
+        }
 
         if (autoState == AutoState.COMPLETE) {
             telemetry.addLine("Autonomous complete");
@@ -96,7 +112,6 @@ public class MinimumAutonRedUpper extends OpMode {
 
     private void buildPaths() {
         paths[0] = makeConstantPath(START_POSE, DRIVE_START_POSE);
-
     }
 
     private Path makeConstantPath(Pose start, Pose end) {
@@ -104,7 +119,16 @@ public class MinimumAutonRedUpper extends OpMode {
     }
 
     private void autonomousPathUpdate() {
+
+        // Wait 22 seconds before moving
+        if (delayStarted && delayTimer.seconds() < 22.0) {
+            return;
+        }
+
+        delayStarted = false;
+
         switch (autoState) {
+
             case PATH1:
                 follower.follow(paths[0]);
                 autoState = AutoState.PATH2;
