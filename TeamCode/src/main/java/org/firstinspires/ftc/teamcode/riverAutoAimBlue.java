@@ -272,4 +272,4 @@ public class riverAutoAimBlue extends LinearOpMode {
         // Keep servo within its legal range
         return Math.max(0.0, Math.min(1.0, position));
     }
-}
+} 
