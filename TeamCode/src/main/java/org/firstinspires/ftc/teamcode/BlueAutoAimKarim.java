@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
@@ -7,6 +6,7 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
@@ -35,6 +35,7 @@ public class BlueAutoAimKarim extends OpMode {
 
     // ==========================================
     // SHOOTER POSITIONS
+    // Relative to robot center, in millimeters
     // ==========================================
 
     private static final double POLLEN_X_MM = 97.461;
@@ -57,12 +58,22 @@ public class BlueAutoAimKarim extends OpMode {
     private static final double GEAR_RATIO =
             SERVO_GEAR / SHOOTER_GEAR;
 
+    // Total turret rotation over servo range 0-1
     private static final double TURRET_RANGE =
             SERVO_TURNS * GEAR_RATIO * 360.0;
 
+    // Forward-facing servo position
     private static final double SERVO_CENTER = 0.5;
 
+    // Change to -1 if physical turret rotation is reversed
     private static final double TURRET_DIRECTION = 1.0;
+
+    // Maximum rotation in either direction from center
+    private static final double MAX_TURRET_ANGLE = 170.0;
+
+    // Convert the 170-degree turret limit into servo position
+    private static final double MAX_SERVO_OFFSET =
+            MAX_TURRET_ANGLE / TURRET_RANGE;
 
     // ==========================================
     // HARDWARE
@@ -112,10 +123,14 @@ public class BlueAutoAimKarim extends OpMode {
 
         turret = hardwareMap.get(Servo.class, "turret");
 
+        // Use the servo's configured/default direction.
         turret.setPosition(SERVO_CENTER);
 
         telemetry.addLine("Blue Auto Aim Initialized");
-        telemetry.addData("Pedro Pathing", "Version 3");
+        telemetry.addData("Starting X", START_X);
+        telemetry.addData("Starting Y", START_Y);
+        telemetry.addData("Starting Heading", START_HEADING);
+
         telemetry.update();
     }
 
@@ -139,7 +154,9 @@ public class BlueAutoAimKarim extends OpMode {
     @Override
     public void loop() {
 
+        // ==========================================
         // DRIVING
+        // ==========================================
 
         follower.manual(
                 -gamepad1.left_stick_y,
@@ -150,7 +167,9 @@ public class BlueAutoAimKarim extends OpMode {
         follower.update();
 
         // ==========================================
-        // SHOOTER SELECTION - GAMEPAD 1
+        // SELECT SHOOTER
+        // GAMEPAD 1 A = POLLEN
+        // GAMEPAD 1 B = NECTAR
         // ==========================================
 
         if (gamepad1.aWasPressed()) {
@@ -239,6 +258,12 @@ public class BlueAutoAimKarim extends OpMode {
         );
 
         telemetry.addData(
+                "Maximum Turret Angle",
+                "+/- %.1f degrees",
+                MAX_TURRET_ANGLE
+        );
+
+        telemetry.addData(
                 "Turret Total Range",
                 "%.3f degrees",
                 TURRET_RANGE
@@ -257,7 +282,6 @@ public class BlueAutoAimKarim extends OpMode {
 
         double robotX = pose.x();
         double robotY = pose.y();
-
         double heading = pose.heading();
 
         // ==========================================
@@ -299,7 +323,6 @@ public class BlueAutoAimKarim extends OpMode {
 
         // ==========================================
         // TRANSFORM SHOOTER POSITION INTO FIELD
-        // COORDINATES
         // ==========================================
 
         double cos = Math.cos(heading);
@@ -323,69 +346,65 @@ public class BlueAutoAimKarim extends OpMode {
 
         targetAngle = Math.atan2(deltaY, deltaX);
 
-        // Convert field angle into robot-relative angle
-
         double angle = targetAngle - heading;
 
         angle = normalizeRadians(angle);
 
-        relativeAngle = Math.toDegrees(angle);
-
         // ==========================================
-        // A SHOOTER EXTRA ANGLE ADJUSTMENT
-        // B REMAINS UNCHANGED
+        // POLLEN AIMING ADJUSTMENT
         // ==========================================
 
         if (pollenSelected) {
 
-            // Calculate the angular difference between
-            // the two shooter positions.
+            // Calculate pollen shooter field position
+            double pollenLocalX = POLLEN_X_MM / MM_PER_INCH;
+            double pollenLocalY = POLLEN_Y_MM / MM_PER_INCH;
 
-            double pollenX = POLLEN_X_MM / MM_PER_INCH;
-            double pollenY = POLLEN_Y_MM / MM_PER_INCH;
+            double pollenOffsetX =
+                    pollenLocalX * cos - pollenLocalY * sin;
 
-            double nectarX = NECTAR_X_MM / MM_PER_INCH;
-            double nectarY = NECTAR_Y_MM / MM_PER_INCH;
+            double pollenOffsetY =
+                    pollenLocalX * sin + pollenLocalY * cos;
 
-            double pollenFieldX =
-                    pollenX * cos - pollenY * sin;
+            double pollenFieldX = robotX + pollenOffsetX;
+            double pollenFieldY = robotY + pollenOffsetY;
 
-            double pollenFieldY =
-                    pollenX * sin + pollenY * cos;
+            // Calculate nectar shooter field position
+            double nectarLocalX = NECTAR_X_MM / MM_PER_INCH;
+            double nectarLocalY = NECTAR_Y_MM / MM_PER_INCH;
 
-            double nectarFieldX =
-                    nectarX * cos - nectarY * sin;
+            double nectarOffsetX =
+                    nectarLocalX * cos - nectarLocalY * sin;
 
-            double nectarFieldY =
-                    nectarX * sin + nectarY * cos;
+            double nectarOffsetY =
+                    nectarLocalX * sin + nectarLocalY * cos;
 
+            double nectarFieldX = robotX + nectarOffsetX;
+            double nectarFieldY = robotY + nectarOffsetY;
+
+            // Calculate both shooter angles
             double pollenAngle = Math.atan2(
-                    targetY - (robotY + pollenFieldY),
-                    targetX - (robotX + pollenFieldX)
+                    targetY - pollenFieldY,
+                    targetX - pollenFieldX
             );
 
             double nectarAngle = Math.atan2(
-                    targetY - (robotY + nectarFieldY),
-                    targetX - (robotX + nectarFieldX)
+                    targetY - nectarFieldY,
+                    targetX - nectarFieldX
             );
 
-            double difference = normalizeRadians(
-                    nectarAngle - pollenAngle
-            );
+            double difference =
+                    normalizeRadians(nectarAngle - pollenAngle);
 
-            // Shift pollen farther in the direction
-            // that nectar currently aims.
-
-            angle = normalizeRadians(
-                    angle + 2.0 * difference
-            );
-
-            relativeAngle = Math.toDegrees(angle);
+            // Shift pollen aiming farther in the nectar direction
+            angle += 2.0 * difference;
         }
 
         // ==========================================
         // CONVERT ANGLE INTO SERVO POSITION
         // ==========================================
+
+        relativeAngle = Math.toDegrees(angle);
 
         double servoOffset =
                 (relativeAngle / TURRET_RANGE)
@@ -394,13 +413,24 @@ public class BlueAutoAimKarim extends OpMode {
         servoPosition = SERVO_CENTER + servoOffset;
 
         // ==========================================
-        // SERVO SAFETY LIMITS
+        // TURRET SAFETY LIMITS
         // ==========================================
 
-        servoPosition = Math.max(
-                0.0,
-                Math.min(1.0, servoPosition)
+        double minServoPosition =
+                SERVO_CENTER - MAX_SERVO_OFFSET;
+
+        double maxServoPosition =
+                SERVO_CENTER + MAX_SERVO_OFFSET;
+
+        servoPosition = Range.clip(
+                servoPosition,
+                minServoPosition,
+                maxServoPosition
         );
+
+        // ==========================================
+        // MOVE TURRET
+        // ==========================================
 
         turret.setPosition(servoPosition);
     }
