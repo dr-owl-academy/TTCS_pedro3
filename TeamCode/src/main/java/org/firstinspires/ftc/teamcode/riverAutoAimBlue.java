@@ -16,7 +16,7 @@ public class riverAutoAimBlue extends LinearOpMode {
     private Servo turret;
 
     // =========================
-    // STARTING ROBOT POSITION
+    // STARTING POSITION
     // =========================
 
     private static final double START_X = 128;
@@ -36,11 +36,11 @@ public class riverAutoAimBlue extends LinearOpMode {
     // Millimeters converted to inches
     // =========================
 
-    // Pollen
+    // Pollen shooter
     private static final double POLLEN_X = 97.461 / 25.4;
     private static final double POLLEN_Y = -135.000 / 25.4;
 
-    // Nectar
+    // Nectar shooter
     private static final double NECTAR_X = -87.035 / 25.4;
     private static final double NECTAR_Y = -145.590 / 25.4;
 
@@ -50,12 +50,18 @@ public class riverAutoAimBlue extends LinearOpMode {
 
     private static final double SERVO_CENTER = 0.5;
     private static final double SERVO_TURNS = 4.5;
+
     private static final double GEAR_RATIO = 128.0 / 56.8;
 
-    // Change to -1.0 if the turret rotates backwards
+    // Change to -1 if the entire turret moves backwards
     private static final double TURRET_DIRECTION = 1.0;
 
-    // Default shooter: Pollen
+    // Fine adjustment in degrees
+    // Negative = right, positive = left
+    private static final double POLLEN_TRIM = 0.0;
+    private static final double NECTAR_TRIM = -1.0;
+
+    // Default shooter is Pollen
     private boolean usePollen = true;
 
     @Override
@@ -91,15 +97,12 @@ public class riverAutoAimBlue extends LinearOpMode {
             // DRIVER CONTROLS
             // =========================
 
-            // Left joystick: forward/backward and strafe
-            // Right joystick: rotate
             follower.manual(
                     -gamepad1.left_stick_y,
                     -gamepad1.left_stick_x,
                     -gamepad1.right_stick_x
             );
 
-            // Update drivetrain and localization
             follower.update();
 
             // =========================
@@ -115,8 +118,6 @@ public class riverAutoAimBlue extends LinearOpMode {
             if (gamepad1.b) {
                 usePollen = false;
             }
-
-            // Selection remains active after release
 
             // =========================
             // ROBOT POSITION
@@ -142,7 +143,8 @@ public class riverAutoAimBlue extends LinearOpMode {
                     AUDIENCE_HIVE_Y - robotY
             );
 
-            boolean targetingAway = awayDistance < audienceDistance;
+            boolean targetingAway =
+                    awayDistance < audienceDistance;
 
             double targetX = HIVE_X;
 
@@ -154,8 +156,14 @@ public class riverAutoAimBlue extends LinearOpMode {
             // SELECT SHOOTER OFFSET
             // =========================
 
-            double shooterX = usePollen ? POLLEN_X : NECTAR_X;
-            double shooterY = usePollen ? POLLEN_Y : NECTAR_Y;
+            double shooterX = usePollen
+                    ? POLLEN_X : NECTAR_X;
+
+            double shooterY = usePollen
+                    ? POLLEN_Y : NECTAR_Y;
+
+            double trim = usePollen
+                    ? POLLEN_TRIM : NECTAR_TRIM;
 
             // =========================
             // CONTINUOUS TURRET AIMING
@@ -168,7 +176,8 @@ public class riverAutoAimBlue extends LinearOpMode {
                     targetX,
                     targetY,
                     shooterX,
-                    shooterY
+                    shooterY,
+                    trim
             );
 
             turret.setPosition(turretPosition);
@@ -179,17 +188,23 @@ public class riverAutoAimBlue extends LinearOpMode {
 
             telemetry.addData("Robot X", robotX);
             telemetry.addData("Robot Y", robotY);
-            telemetry.addData("Heading", Math.toDegrees(robotHeading));
 
-            telemetry.addData("Away Distance", awayDistance);
-            telemetry.addData("Audience Distance", audienceDistance);
+            telemetry.addData(
+                    "Heading",
+                    Math.toDegrees(robotHeading)
+            );
 
-            telemetry.addData("Target HIVE",
-                    targetingAway ? "Away" : "Audience");
+            telemetry.addData(
+                    "Target HIVE",
+                    targetingAway ? "Away" : "Audience"
+            );
 
-            telemetry.addData("Selected Shooter",
-                    usePollen ? "Pollen" : "Nectar");
+            telemetry.addData(
+                    "Selected Shooter",
+                    usePollen ? "Pollen" : "Nectar"
+            );
 
+            telemetry.addData("Trim (degrees)", trim);
             telemetry.addData("Turret Position", turretPosition);
 
             telemetry.update();
@@ -209,27 +224,37 @@ public class riverAutoAimBlue extends LinearOpMode {
             double targetX,
             double targetY,
             double shooterX,
-            double shooterY) {
+            double shooterY,
+            double trim) {
 
         double dx = targetX - robotX;
         double dy = targetY - robotY;
 
         double distance = Math.hypot(dx, dy);
 
-        // Calculate direction from robot to HIVE
+        // Avoid invalid calculations near the target
+        if (distance < 0.001) {
+            return turret.getPosition();
+        }
+
+        // Find direction toward the HIVE
         double targetAngle = Math.atan2(dy, dx);
 
-        // Calculate angle relative to robot heading
+        // Convert to robot-relative angle
         double relativeAngle = targetAngle - robotHeading;
 
-        // Correct for sideways shooter offset
-        double ratio = shooterX / Math.max(distance, 0.001);
+        // Correct for sideways shooter displacement
+        double ratio = shooterX / distance;
 
         ratio = Math.max(-1.0, Math.min(1.0, ratio));
 
         double offsetCorrection = Math.asin(ratio);
 
+        // Calculate required turret angle
         double turretAngle = relativeAngle + offsetCorrection;
+
+        // Apply small shooter-specific adjustment
+        turretAngle += Math.toRadians(trim);
 
         // Normalize angle to -180 through +180 degrees
         turretAngle = Math.atan2(
@@ -237,14 +262,14 @@ public class riverAutoAimBlue extends LinearOpMode {
                 Math.cos(turretAngle)
         );
 
-        // Convert turret rotation into servo position
+        // Convert angle into servo position
         double servoChange = turretAngle * GEAR_RATIO
                 / (2.0 * Math.PI * SERVO_TURNS);
 
         double position = SERVO_CENTER
                 + TURRET_DIRECTION * servoChange;
 
-        // Keep servo position between 0 and 1
+        // Keep servo within its legal range
         return Math.max(0.0, Math.min(1.0, position));
     }
 }
