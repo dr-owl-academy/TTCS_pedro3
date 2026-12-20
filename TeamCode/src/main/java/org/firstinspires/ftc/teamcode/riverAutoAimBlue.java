@@ -16,158 +16,169 @@ public class riverAutoAimBlue extends LinearOpMode {
     private Servo turret;
 
     // =========================
-    // STARTING POSITION
+    // STARTING ROBOT POSITION
     // =========================
 
-    private static final double START_X = 128.0;
-    private static final double START_Y = 34.0;
+    private static final double START_X = 128;
+    private static final double START_Y = 34;
     private static final double START_HEADING = Math.toRadians(90);
 
     // =========================
     // BLUE HIVE COORDINATES
     // =========================
 
-    private static final double HIVE_X = 84.0;
+    private static final double HIVE_X = 84;
 
-    private static final double AWAY_HIVE_Y = 88.0;
-    private static final double AUDIENCE_HIVE_Y = 53.0;
+    private static final double AWAY_HIVE_Y = 88;
+    private static final double AUDIENCE_HIVE_Y = 53;
+
+    // =========================
+    // SHOOTER OFFSETS
+    // Converted from mm to inches
+    // =========================
+
+    // Pollen shooter
+    private static final double POLLEN_X = 97.461 / 25.4;
+    private static final double POLLEN_Y = -135.000 / 25.4;
+
+    // Nectar shooter
+    private static final double NECTAR_X = -87.035 / 25.4;
+    private static final double NECTAR_Y = -145.590 / 25.4;
 
     // =========================
     // TURRET SETTINGS
     // =========================
 
-    private static final double TURRET_CENTER = 0.5;
-
+    private static final double SERVO_CENTER = 0.5;
     private static final double SERVO_TURNS = 4.5;
 
     private static final double GEAR_RATIO = 128.0 / 56.8;
 
-    // Change to -1.0 if the turret rotates backward.
+    // Change to -1.0 if the turret rotates backwards
     private static final double TURRET_DIRECTION = 1.0;
 
-    // =========================
-    // SHOOTER OFFSETS
-    // =========================
-
-    // Nectar offsets in millimeters
-    private static final double NECTAR_X_MM = -87.035;
-    private static final double NECTAR_Y_MM = -145.590;
-
-    // Pollen offsets in millimeters
-    private static final double POLLEN_X_MM = 97.461;
-    private static final double POLLEN_Y_MM = -135.000;
-
-    private static final double MM_PER_INCH = 25.4;
-
-    // =========================
-    // MAIN TELEOP
-    // =========================
+    // Default shooter is Pollen
+    private boolean usePollen = true;
 
     @Override
     public void runOpMode() {
 
+        // Initialize PedroPathing
         follower = Constants.createFollower(hardwareMap);
 
+        // Initialize turret servo
         turret = hardwareMap.get(Servo.class, "turret");
 
-        // Pedro 3 starting position
+        // Set starting robot position
         follower.setPose(
                 new Pose(START_X, START_Y, START_HEADING)
         );
 
-        turret.setPosition(TURRET_CENTER);
+        // Center the turret before starting
+        turret.setPosition(SERVO_CENTER);
 
         telemetry.addLine("Blue Auto Aim Ready");
-        telemetry.addLine("Hold X: Nectar");
-        telemetry.addLine("Hold Y: Pollen");
+        telemetry.addLine("Default Shooter: Pollen");
         telemetry.update();
 
         waitForStart();
 
+        if (isStopRequested()) {
+            return;
+        }
+
         while (opModeIsActive()) {
-
-            // =========================
-            // DRIVETRAIN CONTROL
-            // =========================
-
-            double forward = -gamepad1.left_stick_y;
-            double strafe = -gamepad1.left_stick_x;
-            double turn = -gamepad1.right_stick_x;
-
-            // Pedro 3 manual driving
-            follower.manual(
-                    forward,
-                    strafe,
-                    turn
-            );
-
-            follower.update();
-
-            // =========================
-            // GET ROBOT POSITION
-            // =========================
-
-            // Pedro 3 pose methods
-            Pose pose = follower.pose();
-
-            double robotX = pose.x();
-            double robotY = pose.y();
-            double robotHeading = pose.heading();
 
             // =========================
             // SHOOTER SELECTION
             // =========================
 
-            String activeShooter = "None";
-
-            if (gamepad1.x) {
-
-                activeShooter = "Nectar";
-
-                aimTurret(
-                        robotX,
-                        robotY,
-                        robotHeading,
-                        NECTAR_X_MM,
-                        NECTAR_Y_MM
-                );
-
-            } else if (gamepad1.y) {
-
-                activeShooter = "Pollen";
-
-                aimTurret(
-                        robotX,
-                        robotY,
-                        robotHeading,
-                        POLLEN_X_MM,
-                        POLLEN_Y_MM
-                );
+            // A = Pollen
+            if (gamepad1.a) {
+                usePollen = true;
             }
 
-            // If neither button is held, the turret
-            // stays at its last commanded position.
+            // B = Nectar
+            if (gamepad1.b) {
+                usePollen = false;
+            }
+
+            // =========================
+            // UPDATE LOCALIZATION
+            // =========================
+
+            follower.update();
+
+            Pose robotPose = follower.pose();
+
+            double robotX = robotPose.x();
+            double robotY = robotPose.y();
+            double robotHeading = robotPose.heading();
+
+            // =========================
+            // FIND CLOSEST HIVE
+            // =========================
+
+            double awayDistance = Math.hypot(
+                    HIVE_X - robotX,
+                    AWAY_HIVE_Y - robotY
+            );
+
+            double audienceDistance = Math.hypot(
+                    HIVE_X - robotX,
+                    AUDIENCE_HIVE_Y - robotY
+            );
+
+            // Automatically select the closer HIVE
+            boolean targetingAway = awayDistance < audienceDistance;
+
+            double targetX = HIVE_X;
+
+            double targetY = targetingAway
+                    ? AWAY_HIVE_Y
+                    : AUDIENCE_HIVE_Y;
+
+            // =========================
+            // SELECT SHOOTER OFFSET
+            // =========================
+
+            double shooterX = usePollen ? POLLEN_X : NECTAR_X;
+            double shooterY = usePollen ? POLLEN_Y : NECTAR_Y;
+
+            // =========================
+            // CONTINUOUS TURRET AIMING
+            // =========================
+
+            double turretPosition = calculateTurretPosition(
+                    robotX,
+                    robotY,
+                    robotHeading,
+                    targetX,
+                    targetY,
+                    shooterX,
+                    shooterY
+            );
+
+            turret.setPosition(turretPosition);
 
             // =========================
             // TELEMETRY
             // =========================
 
-            telemetry.addData("Shooter", activeShooter);
+            telemetry.addData("Robot X", robotX);
+            telemetry.addData("Robot Y", robotY);
+            telemetry.addData("Heading", Math.toDegrees(robotHeading));
 
-            telemetry.addData("Robot X", "%.2f", robotX);
-            telemetry.addData("Robot Y", "%.2f", robotY);
+            telemetry.addData("Away Distance", awayDistance);
+            telemetry.addData("Audience Distance", audienceDistance);
 
-            telemetry.addData(
-                    "Robot Heading",
-                    "%.1f",
-                    Math.toDegrees(robotHeading)
-            );
+            telemetry.addData("Target HIVE",
+                    targetingAway ? "Away" : "Audience");
 
-            telemetry.addData(
-                    "Turret Position",
-                    "%.4f",
-                    turret.getPosition()
-            );
+            telemetry.addData("Selected Shooter",
+                    usePollen ? "Pollen" : "Nectar");
+
+            telemetry.addData("Turret Position", turretPosition);
 
             telemetry.update();
         }
@@ -176,168 +187,52 @@ public class riverAutoAimBlue extends LinearOpMode {
     }
 
     // =========================
-    // AUTO AIM CALCULATION
+    // TURRET AIMING CALCULATION
     // =========================
 
-    private void aimTurret(
+    private double calculateTurretPosition(
             double robotX,
             double robotY,
             double robotHeading,
-            double offsetXmm,
-            double offsetYmm
-    ) {
-
-        // Convert millimeters to inches.
-        double offsetX = offsetXmm / MM_PER_INCH;
-        double offsetY = offsetYmm / MM_PER_INCH;
-
-        // =========================
-        // FIND CLOSEST HIVE
-        // =========================
-
-        double distanceAway = Math.hypot(
-                HIVE_X - robotX,
-                AWAY_HIVE_Y - robotY
-        );
-
-        double distanceAudience = Math.hypot(
-                HIVE_X - robotX,
-                AUDIENCE_HIVE_Y - robotY
-        );
-
-        double targetX = HIVE_X;
-        double targetY;
-
-        String targetName;
-
-        if (distanceAway < distanceAudience) {
-
-            targetY = AWAY_HIVE_Y;
-            targetName = "Away Hive";
-
-        } else {
-
-            targetY = AUDIENCE_HIVE_Y;
-            targetName = "Audience Hive";
-        }
-
-        // =========================
-        // TARGET DIRECTION
-        // =========================
+            double targetX,
+            double targetY,
+            double shooterX,
+            double shooterY) {
 
         double dx = targetX - robotX;
         double dy = targetY - robotY;
 
         double distance = Math.hypot(dx, dy);
 
+        // Calculate direction from robot to HIVE
         double targetAngle = Math.atan2(dy, dx);
 
-        // =========================
-        // SHOOTER OFFSET CORRECTION
-        // =========================
+        // Calculate angle relative to robot heading
+        double relativeAngle = targetAngle - robotHeading;
 
-        // Assumes:
-        // Positive shooter X = right
-        // Positive shooter Y = forward
-        //
-        // Pedro's heading is measured counterclockwise
-        // from the field's positive X axis.
+        // Correct for the sideways shooter offset
+        double ratio = shooterX / Math.max(distance, 0.001);
 
-        double lateralRatio =
-                offsetX / Math.max(distance, 0.001);
+        ratio = Math.max(-1.0, Math.min(1.0, ratio));
 
-        lateralRatio = clamp(lateralRatio, -1.0, 1.0);
+        double offsetCorrection = Math.asin(ratio);
 
-        double offsetCorrection = Math.asin(lateralRatio);
+        double turretAngle = relativeAngle + offsetCorrection;
 
-        // Calculate the turret angle relative
-        // to the robot's current heading.
-
-        double turretAngle = normalizeAngle(
-                targetAngle
-                        - robotHeading
-                        + offsetCorrection
+        // Normalize angle between -180 and 180 degrees
+        turretAngle = Math.atan2(
+                Math.sin(turretAngle),
+                Math.cos(turretAngle)
         );
 
-        // =========================
-        // SERVO CONVERSION
-        // =========================
+        // Convert turret rotation to servo position
+        double servoChange = turretAngle * GEAR_RATIO
+                / (2.0 * Math.PI * SERVO_TURNS);
 
-        // Convert turret rotation into the servo's
-        // normalized position from 0.0 to 1.0.
+        double position = SERVO_CENTER
+                + TURRET_DIRECTION * servoChange;
 
-        double servoChange =
-                turretAngle
-                        / (2.0 * Math.PI)
-                        * GEAR_RATIO
-                        / SERVO_TURNS;
-
-        double servoPosition =
-                TURRET_CENTER
-                        + servoChange * TURRET_DIRECTION;
-
-        servoPosition = clamp(servoPosition, 0.0, 1.0);
-
-        turret.setPosition(servoPosition);
-
-        // =========================
-        // AIMING TELEMETRY
-        // =========================
-
-        telemetry.addData("Target", targetName);
-
-        telemetry.addData(
-                "Target Distance",
-                "%.2f in",
-                distance
-        );
-
-        telemetry.addData(
-                "Turret Angle",
-                "%.2f deg",
-                Math.toDegrees(turretAngle)
-        );
-
-        telemetry.addData(
-                "Shooter X Offset",
-                "%.3f mm",
-                offsetXmm
-        );
-
-        telemetry.addData(
-                "Shooter Y Offset",
-                "%.3f mm",
-                offsetYmm
-        );
-    }
-
-    // =========================
-    // ANGLE NORMALIZATION
-    // =========================
-
-    private double normalizeAngle(double angle) {
-
-        while (angle > Math.PI) {
-            angle -= 2.0 * Math.PI;
-        }
-
-        while (angle < -Math.PI) {
-            angle += 2.0 * Math.PI;
-        }
-
-        return angle;
-    }
-
-    // =========================
-    // CLAMP HELPER
-    // =========================
-
-    private double clamp(
-            double value,
-            double min,
-            double max
-    ) {
-
-        return Math.max(min, Math.min(max, value));
+        // Keep servo position within its legal range
+        return Math.max(0.0, Math.min(1.0, position));
     }
 }
