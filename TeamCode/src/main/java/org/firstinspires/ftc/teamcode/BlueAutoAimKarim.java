@@ -35,7 +35,6 @@ public class BlueAutoAimKarim extends OpMode {
 
     // ==========================================
     // SHOOTER POSITIONS
-    // Relative to robot center, in millimeters
     // ==========================================
 
     private static final double POLLEN_X_MM = 97.461;
@@ -63,7 +62,6 @@ public class BlueAutoAimKarim extends OpMode {
 
     private static final double SERVO_CENTER = 0.5;
 
-    // Change to -1 if physical turret rotation is reversed
     private static final double TURRET_DIRECTION = 1.0;
 
     // ==========================================
@@ -104,7 +102,6 @@ public class BlueAutoAimKarim extends OpMode {
     @Override
     public void init() {
 
-        // Initialize Pedro Pathing 3
         follower = Constants.createFollower(hardwareMap);
 
         follower.setPose(new Pose(
@@ -113,19 +110,12 @@ public class BlueAutoAimKarim extends OpMode {
                 Math.toRadians(START_HEADING)
         ));
 
-        // Initialize turret
         turret = hardwareMap.get(Servo.class, "turret");
 
-        // Use the default servo direction.
-        // The working reference code does not reverse the servo.
         turret.setPosition(SERVO_CENTER);
 
         telemetry.addLine("Blue Auto Aim Initialized");
         telemetry.addData("Pedro Pathing", "Version 3");
-        telemetry.addData("Starting X", START_X);
-        telemetry.addData("Starting Y", START_Y);
-        telemetry.addData("Starting Heading", START_HEADING);
-
         telemetry.update();
     }
 
@@ -149,9 +139,7 @@ public class BlueAutoAimKarim extends OpMode {
     @Override
     public void loop() {
 
-        // ==========================================
         // DRIVING
-        // ==========================================
 
         follower.manual(
                 -gamepad1.left_stick_y,
@@ -162,16 +150,16 @@ public class BlueAutoAimKarim extends OpMode {
         follower.update();
 
         // ==========================================
-        // SELECT SHOOTER
+        // SHOOTER SELECTION - GAMEPAD 1
         // ==========================================
 
-        if (gamepad2.aWasPressed()) {
+        if (gamepad1.aWasPressed()) {
 
             pollenSelected = true;
             nectarSelected = false;
         }
 
-        if (gamepad2.bWasPressed()) {
+        if (gamepad1.bWasPressed()) {
 
             pollenSelected = false;
             nectarSelected = true;
@@ -336,11 +324,64 @@ public class BlueAutoAimKarim extends OpMode {
         targetAngle = Math.atan2(deltaY, deltaX);
 
         // Convert field angle into robot-relative angle
+
         double angle = targetAngle - heading;
 
         angle = normalizeRadians(angle);
 
         relativeAngle = Math.toDegrees(angle);
+
+        // ==========================================
+        // A SHOOTER EXTRA ANGLE ADJUSTMENT
+        // B REMAINS UNCHANGED
+        // ==========================================
+
+        if (pollenSelected) {
+
+            // Calculate the angular difference between
+            // the two shooter positions.
+
+            double pollenX = POLLEN_X_MM / MM_PER_INCH;
+            double pollenY = POLLEN_Y_MM / MM_PER_INCH;
+
+            double nectarX = NECTAR_X_MM / MM_PER_INCH;
+            double nectarY = NECTAR_Y_MM / MM_PER_INCH;
+
+            double pollenFieldX =
+                    pollenX * cos - pollenY * sin;
+
+            double pollenFieldY =
+                    pollenX * sin + pollenY * cos;
+
+            double nectarFieldX =
+                    nectarX * cos - nectarY * sin;
+
+            double nectarFieldY =
+                    nectarX * sin + nectarY * cos;
+
+            double pollenAngle = Math.atan2(
+                    targetY - (robotY + pollenFieldY),
+                    targetX - (robotX + pollenFieldX)
+            );
+
+            double nectarAngle = Math.atan2(
+                    targetY - (robotY + nectarFieldY),
+                    targetX - (robotX + nectarFieldX)
+            );
+
+            double difference = normalizeRadians(
+                    nectarAngle - pollenAngle
+            );
+
+            // Shift pollen farther in the direction
+            // that nectar currently aims.
+
+            angle = normalizeRadians(
+                    angle + 2.0 * difference
+            );
+
+            relativeAngle = Math.toDegrees(angle);
+        }
 
         // ==========================================
         // CONVERT ANGLE INTO SERVO POSITION
@@ -360,10 +401,6 @@ public class BlueAutoAimKarim extends OpMode {
                 0.0,
                 Math.min(1.0, servoPosition)
         );
-
-        // ==========================================
-        // CONTINUOUS SERVO MOVEMENT
-        // ==========================================
 
         turret.setPosition(servoPosition);
     }
