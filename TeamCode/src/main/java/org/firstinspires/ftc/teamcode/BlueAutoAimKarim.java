@@ -58,11 +58,9 @@ public class BlueAutoAimKarim extends OpMode {
     private static final double GEAR_RATIO =
             SERVO_GEAR / SHOOTER_GEAR;
 
-    // Total turret rotation over servo range 0-1
     private static final double TURRET_RANGE =
             SERVO_TURNS * GEAR_RATIO * 360.0;
 
-    // Forward-facing position
     private static final double SERVO_CENTER = 0.5;
 
     // Change to -1 if physical turret rotation is reversed
@@ -99,10 +97,14 @@ public class BlueAutoAimKarim extends OpMode {
 
     private double servoPosition = SERVO_CENTER;
 
+    // ==========================================
+    // INITIALIZATION
+    // ==========================================
+
     @Override
     public void init() {
 
-        // INITIALIZE PEDRO PATHING
+        // Initialize Pedro Pathing 3
         follower = Constants.createFollower(hardwareMap);
 
         follower.setPose(new Pose(
@@ -111,20 +113,25 @@ public class BlueAutoAimKarim extends OpMode {
                 Math.toRadians(START_HEADING)
         ));
 
-        // INITIALIZE TURRET
+        // Initialize turret
         turret = hardwareMap.get(Servo.class, "turret");
 
-        turret.setDirection(Servo.Direction.REVERSE);
-
+        // Use the default servo direction.
+        // The working reference code does not reverse the servo.
         turret.setPosition(SERVO_CENTER);
 
         telemetry.addLine("Blue Auto Aim Initialized");
+        telemetry.addData("Pedro Pathing", "Version 3");
         telemetry.addData("Starting X", START_X);
         telemetry.addData("Starting Y", START_Y);
         telemetry.addData("Starting Heading", START_HEADING);
 
         telemetry.update();
     }
+
+    // ==========================================
+    // START
+    // ==========================================
 
     @Override
     public void start() {
@@ -134,6 +141,10 @@ public class BlueAutoAimKarim extends OpMode {
         gamepad1.resetEdgeDetection();
         gamepad2.resetEdgeDetection();
     }
+
+    // ==========================================
+    // MAIN LOOP
+    // ==========================================
 
     @Override
     public void loop() {
@@ -176,7 +187,8 @@ public class BlueAutoAimKarim extends OpMode {
 
         } else {
 
-            turret.setPosition(SERVO_CENTER);
+            servoPosition = SERVO_CENTER;
+            turret.setPosition(servoPosition);
         }
 
         // ==========================================
@@ -349,7 +361,10 @@ public class BlueAutoAimKarim extends OpMode {
                 Math.min(1.0, servoPosition)
         );
 
-        // MOVE TURRET
+        // ==========================================
+        // CONTINUOUS SERVO MOVEMENT
+        // ==========================================
+
         turret.setPosition(servoPosition);
     }
 
@@ -368,14 +383,5 @@ public class BlueAutoAimKarim extends OpMode {
         }
 
         return angle;
-    }
-
-    @Override
-    public void stop() {
-
-        turret.setPosition(SERVO_CENTER);
-
-        follower.stop();
-        follower.update();
     }
 }
