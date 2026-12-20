@@ -69,7 +69,7 @@ public class BlueAutoAimKarim extends OpMode {
     private static final double TURRET_DIRECTION = 1.0;
 
     // Maximum rotation in either direction from center
-    private static final double MAX_TURRET_ANGLE = 170.0;
+    private static final double MAX_TURRET_ANGLE = 85.0;
 
     // Convert the 170-degree turret limit into servo position
     private static final double MAX_SERVO_OFFSET =
