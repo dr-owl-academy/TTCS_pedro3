@@ -12,7 +12,7 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 public class PIDF_Flywheel  extends OpMode {
 
     // Hardware and tuning variables
-    public DcMotorEx flywheelMotor;
+    public DcMotorEx pollenShooter;
     public double TargetVelocity = 2030;
     public double lowVelocity = 900;
     public double curTargetVelocity = TargetVelocity;
@@ -38,12 +38,12 @@ public class PIDF_Flywheel  extends OpMode {
 
     @Override
     public void init() {
-        flywheelMotor = hardwareMap.get(DcMotorEx.class, "pollenShooter");
-        flywheelMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        flywheelMotor.setDirection(DcMotor.Direction.REVERSE);
+        pollenShooter = hardwareMap.get(DcMotorEx.class, "pollenShooter");
+        pollenShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        pollenShooter.setDirection(DcMotor.Direction.REVERSE);
 
         PIDFCoefficients pidfCoefficients = new PIDFCoefficients(p, 0, 0, f);
-        flywheelMotor.setPIDFCoefficients(
+        pollenShooter.setPIDFCoefficients(
                 DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
 
         // ADDED: initialize Panels and send status to both displays
@@ -103,12 +103,12 @@ public class PIDF_Flywheel  extends OpMode {
 
         // Apply PIDF coefficients and command motor velocity
         PIDFCoefficients newPIDF = new PIDFCoefficients(p, 0, 0, f);
-        flywheelMotor.setPIDFCoefficients(
+        pollenShooter.setPIDFCoefficients(
                 DcMotor.RunMode.RUN_USING_ENCODER, newPIDF);
-        flywheelMotor.setVelocity(curTargetVelocity);
+        pollenShooter.setVelocity(curTargetVelocity);
 
         // Gather performance data; velocity units are encoder ticks/sec
-        double curVelocity = flywheelMotor.getVelocity();
+        double curVelocity = pollenShooter.getVelocity();
         double error = curTargetVelocity - curVelocity;
 
         // FIXED: Panels Graph reads numeric key/value telemetry.
@@ -127,6 +127,6 @@ public class PIDF_Flywheel  extends OpMode {
     // ADDED: stop the flywheel when the OpMode ends
     @Override
     public void stop() {
-        flywheelMotor.setPower(0);
+        pollenShooter.setPower(0);
     }
 }
